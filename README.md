@@ -1,0 +1,170 @@
+# IPTV Lite
+
+iPad Air 1. nesil (A7, iOS 12.5.x) için hazırlanmış, yerel UIKit ve AVPlayer kullanan hafif bir IPTV oynatıcı.
+
+Uygulama, Windows için hazırlanan **İp Tv Oynatıcısı** projesindeki kullanıcı akışını ve YouTube sekmesini temel alır. Yayın hesapları uygulamaya gömülü değildir; kullanıcı kendi yetkili M3U veya Xtream hesabını ekler.
+
+- Yayıncı: **Hamza Özcan**
+- İletişim: **hamzaozcan75@hotmail.com**
+- Paket kimliği: `com.hamzaozcan.iptvlite`
+- Sürüm: `1.0.0 (1)`
+- Cihaz: iPad (yalnızca iPad, `UIDeviceFamily = 2`)
+- Minimum işletim sistemi: iOS 12.0
+
+## Özellikler
+
+- M3U ve Xtream hesapları; ekleme, düzenleme, silme ve sıralama.
+- Canlı TV, film ve dizi listeleri.
+- Sunucudan gelen kategori adları ve sırası korunur. Kategoriler "Diğer kanallar" gibi bir adla değiştirilmez.
+- Tüm hesaplarda ortak favoriler ve "Devam Et" listesi.
+- Film ve bölümlerde kaldığı yerden devam etme; canlı yayınlarda ilerleme kaydı tutulmaz.
+- AVPlayer üzerinden tam ekran oynatma, desteklendiği yerde PiP (resim içinde resim).
+- Yayında gömülü ses ve altyazı parçalarını seçme.
+- Xtream dizilerinde sezon/bölüm listesi.
+- M3U listesi ve Xtream katalogları için yerel önbellek.
+- Uygulama içinde YouTube sekmesi (WKWebView), son sayfayı hatırlama, geri/ileri/ana sayfa/yenileme ve Safari'de açma.
+- Hesaplar ekranında gömülü "Hakkında", kullanım sözleşmesi ve bileşen bilgileri.
+
+## Hızlı kurulum: GitHub Actions ile imzasız IPA
+
+Bu proje macOS gerektirmeden GitHub Actions üzerinde derlenebilir. Windows'ta yalnızca IPA'yı indirip Sideloadly ile imzalamanız yeterlidir.
+
+1. Proje klasörünü bir GitHub deposuna yükleyin.
+2. Depoda **Actions** sekmesini açın.
+3. **Build unsigned IPA** iş akışını seçin.
+4. **Run workflow** düğmesine basın. Varsayılan Xcode sürümü **16.2**'dir.
+5. İş bitince **Artifacts** bölümünden `IPTVLite-unsigned-ipa` dosyasını indirin.
+6. ZIP'ten çıkan `IPTVLite-unsigned.ipa` dosyasını Sideloadly ile iPad'e kurun.
+
+> Apple, ücretsiz Apple ID ile imzalanan uygulamaların süresini 7 gün ile sınırlar. Ücretli geliştirici hesabıyla süre 1 yıldır. Uygulama App Store'a yüklenmek zorunda değildir.
+
+### Xcode sürümü ve iOS 12 notu
+
+İş akışı varsayılan olarak **Xcode 16.2** kullanır. Xcode 16.4 ile derlenen bazı iOS 12 uygulamalarında açılışta `BKSProcessErrorDomain bootstrap-failed` hatası bildirilmiştir. Bu nedenle iOS 12 hedefi için 16.2 önerilir.
+
+İş akışını manuel çalıştırırken farklı bir sürüm de seçebilirsiniz. Runner'da kurulu Xcode sürümlerini görmek için iş akışındaki **Select Xcode** adımının çıktısına bakın. macOS 15 runner'ında 16.0–16.4 ve 26.x sürümleri bulunur.
+
+## Windows'ta Sideloadly ile kurulum
+
+1. [Sideloadly](https://sideloadly.io/) ve Windows için Apple aygıt sürücülerini (iTunes veya Apple Devices) kurun.
+2. iPad'i USB ile bağlayın, "Bu Bilgisayara Güven" seçeneğini onaylayın.
+3. Sideloadly'de IPA dosyasını seçin.
+4. Apple ID'nizi girin. Ücretsiz hesap kullanıyorsanız Sideloadly'nin istediği uygulama parolasını kullanın.
+5. **Start** ile kurun.
+6. iPad'de **Ayarlar → Genel → VPN ve Aygıt Yönetimi** bölümünden geliştirici profilini güvenilir olarak işaretleyin.
+7. Uygulamayı açın ve hesabınızı ekleyin.
+
+İlk kurulumda paket kimliği çakışırsa Sideloadly'de farklı bir Bundle ID kullanabilirsiniz. Kalıcı kullanım için `project.yml` içindeki `PRODUCT_BUNDLE_IDENTIFIER` değerini kendi geliştirici hesabınıza uygun biçimde değiştirin.
+
+## macOS/Xcode ile yerel derleme
+
+Gereksinimler: macOS 14.5 veya üzeri, Xcode 16.2 (önerilen), [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```bash
+brew install xcodegen
+cd /path/to/iptv-lite
+xcodegen generate --spec project.yml
+open IPTVLite.xcodeproj
+```
+
+Xcode'da:
+
+1. **IPTVLite** target'ını seçin.
+2. **Signing & Capabilities** bölümünde kendi Team'inizi seçin.
+3. Gerekirse Bundle Identifier'ı değiştirin.
+4. iPad'i seçip **Run** ile çalıştırın veya **Product → Archive** ile arşivleyin.
+
+Komut satırından imzasız derleme:
+
+```bash
+xcodegen generate --spec project.yml
+xcodebuild \
+  -project IPTVLite.xcodeproj \
+  -scheme IPTVLite \
+  -configuration Release \
+  -sdk iphoneos \
+  -derivedDataPath build \
+  ARCHS=arm64 \
+  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGN_IDENTITY="" \
+  build
+```
+
+## Proje yapısı
+
+```text
+.
+├─ project.yml                     # XcodeGen proje tanımı
+├─ IPTVLite/
+│  ├─ AppDelegate.swift            # Uygulama girişi, tema
+│  ├─ MainTabBarController.swift   # Hesaplar / Kitaplık / YouTube sekmeleri
+│  ├─ Models.swift                 # Hesap, medya, kategori, favori, ilerleme modelleri
+│  ├─ Store.swift                  # JSON kalıcılık, favoriler, ilerleme, önbellek
+│  ├─ M3UParser.swift              # Akışlı M3U ayrıştırıcı
+│  ├─ M3ULoader.swift              # M3U indirme/önbellek
+│  ├─ XtreamAPI.swift              # Xtream player_api istemcisi
+│  ├─ CatalogViewController.swift  # Kategori kenar çubuğu, liste, oynatma
+│  ├─ EpisodesViewController.swift # Sezon/bölüm listesi
+│  ├─ LibraryViewController.swift  # Ortak favoriler ve Devam Et
+│  ├─ AccountsViewController.swift # Hesap panosu
+│  ├─ AccountEditorViewController.swift
+│  ├─ PlayerPane.swift             # AVPlayerViewController sarmalayıcı
+│  ├─ TrackPickerViewController.swift
+│  ├─ YouTubeViewController.swift  # WKWebView YouTube sayfası
+│  ├─ AboutViewController.swift    # Hakkında, sözleşme, bileşenler
+│  ├─ MediaCell.swift
+│  ├─ Theme.swift
+│  ├─ ImageLoader.swift
+│  ├─ Info.plist
+│  ├─ LaunchScreen.storyboard
+│  └─ Assets.xcassets/AppIcon.appiconset
+├─ .github/workflows/build-ipa.yml  # İmzasız IPA derleme iş akışı
+└─ tools/make-icons.ps1             # Windows'ta uygulama simgelerini yeniden üretir
+```
+
+## Oynatma sınırları
+
+Uygulama Apple **AVPlayer** kullanır. Bu nedenle oynatma, iPad'in yerleşik kod çözücüleriyle sınırlıdır:
+
+- Desteklenen: HLS (`.m3u8`), MP4, MOV, M4V ve AVPlayer'ın desteklediği diğer akışlar.
+- Desteklenmeyebilir: MKV, AVI, WMV, FLV, WebM ve ilerlemeli MPEG-TS (`.ts`).
+- Xtream canlı yayın adresleri önce `.m3u8` olarak denenir; sağlayıcı HLS sunmuyorsa `.ts` adresine geri dönülür. `.ts` yayın AVPlayer'da açılmazsa uygulama VLC'ye aktarma seçeneği sunar.
+- Xtream sağlayıcısının gönderdiği harici altyazı dosyaları bu API modelinde yer almaz. Yalnızca yayının içine gömülü ses/altyazı parçaları seçilebilir.
+- HTTP yayınları için `NSAppTransportSecurity` izinleri açıktır. Bu, yalnızca kullanıcı tarafından eklenen yayın adreslerinin çalışabilmesi içindir.
+
+## YouTube sekmesi
+
+YouTube, uygulama içinde `https://m.youtube.com/` adresini `WKWebView` ile açar. Windows uygulamasındaki gibi kalıcı oturum kullanılır; son ziyaret edilen YouTube sayfası hatırlanır. Sekme değiştirildiğinde IPTV sesi ile YouTube sesinin aynı anda çalmaması için oynatma duraklatılır.
+
+iOS 12 WebKit, YouTube'un güncel tarayıcı gereksinimlerini karşılamayabilir. YouTube tarafından "tarayıcınız desteklenmiyor" mesajı gösterilirse:
+
+- **Safari** düğmesiyle sayfayı Safari'de açmayı deneyin.
+- YouTube uygulamasını ayrıca kurmayı deneyin.
+- Bu durum uygulama güncellemesiyle değil, YouTube'un iOS 12 tarayıcı desteğiyle ilgilidir.
+
+## Gizlilik ve güvenlik
+
+- Uygulamada gömülü kullanıcı adı, şifre veya yayın adresi yoktur.
+- Hesap bilgileri yalnızca cihazın uygulama veri klasöründe saklanır.
+- Şifreler ayrı bir anahtar zinciri (Keychain) yerine uygulama verisi içinde tutulur. iPad'in ekran kilidini açık tutmanız önerilir.
+- Hesap silindiğinde o hesabın favorileri, izleme konumları ve katalog önbellekleri de silinir.
+- Uygulama kayıt veya indirme özelliği sunmaz.
+
+## Sorun giderme
+
+**Liste yüklenmiyor:** Adresin `http://` veya `https://` ile başladığını, sunucunun erişilebilir olduğunu ve hesabın yetkili olduğunu kontrol edin. Xtream hesaplarında kullanıcı adı/şifre hatalıysa uygulama giriş hatası gösterir.
+
+**Kanal açılmıyor:** Sağlayıcı yalnızca MPEG-TS sunuyor olabilir. AVPlayer bu biçimi desteklemez; VLC seçeneğini kullanın. HLS sunan bir sağlayıcı tercih edin.
+
+**Kategoriler farklı görünüyor:** M3U listesinde `group-title` yoksa öğeler "Kategorisiz" altında toplanır. Uygulama mevcut kategori adlarını değiştirmez.
+
+**Uygulama iOS 12'de açılmıyor:** İş akışını **16.2** ile çalıştırın. Sorun sürerse Xcode 15.4 kurabilen eski bir macOS ortamında derleyin; Xcode 16.4'ün iOS 12 açılış hatası bilinen bir sorundur.
+
+**YouTube açılmıyor:** Bağlantıyı ve YouTube'un iOS 12 desteğini kontrol edin. Safari'de açma düğmesini deneyin.
+
+## Yasal not
+
+IPTV Lite herhangi bir yayın aboneliği veya içerik sağlamaz. Yalnızca kullanıcının yetkili olduğu M3U/Xtream hesaplarıyla kullanılmalıdır. Yayın içeriği ve erişim koşulları ilgili sağlayıcıya aittir. Uygulama içindeki kullanım sözleşmesi ve bileşen bildirimleri **Hakkında** ekranında yer alır.
+
+© 2026 Hamza Özcan
