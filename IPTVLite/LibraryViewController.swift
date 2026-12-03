@@ -237,7 +237,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             alert.addAction(UIAlertAction(title: "Devam et", style: .default) { _ in
                 self.playerPane.play(item: item, resume: resume)
             })
-            alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, completion: nil))
+            alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, handler: nil))
             present(alert, animated: true, completion: nil)
             return
         }
@@ -274,7 +274,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             ? "Tüm hesaplardaki favoriler silinsin mi?"
             : "Tüm hesaplardaki yarım kalan izleme konumları silinsin mi?"
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, completion: nil))
+        alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, handler: nil))
         alert.addAction(UIAlertAction(title: "Temizle", style: .destructive) { _ in
             if self.mode == .favorites {
                 Store.shared.clearFavorites()

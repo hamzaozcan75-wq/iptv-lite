@@ -18,7 +18,7 @@ struct XtreamAPI {
     // MARK: - Endpoints
 
     var baseURL: URL {
-        var raw = AccountEditor.normalizedURL(account.server)
+        let raw = AccountEditor.normalizedURL(account.server)
         guard var components = URLComponents(string: raw) else {
             return URL(string: "http://127.0.0.1")!
         }

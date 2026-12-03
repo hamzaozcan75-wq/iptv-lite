@@ -573,7 +573,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             alert.addAction(UIAlertAction(title: "Devam et", style: .default) { _ in
                 self.playerPane.play(item: item, resume: resume)
             })
-            alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, completion: nil))
+            alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, handler: nil))
             present(alert, animated: true, completion: nil)
             return
         }

@@ -195,7 +195,7 @@ final class AccountsViewController: UIViewController, UITableViewDataSource, UIT
         let alert = UIAlertController(title: "Hesabı sil",
                                       message: "\"\(account.name)\" hesabı, favorileri ve izleme konumları silinsin mi?",
                                       preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, completion: nil))
+        alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, handler: nil))
         alert.addAction(UIAlertAction(title: "Sil", style: .destructive) { _ in
             Store.shared.deleteAccount(account.id)
             self.refresh()

@@ -57,10 +57,6 @@
 	<array>
 		<string>audio</string>
 	</array>
-	<key>UIDeviceFamily</key>
-	<array>
-		<integer>2</integer>
-	</array>
 	<key>UIRequiredDeviceCapabilities</key>
 	<array>
 		<string>arm64</string>
