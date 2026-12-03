@@ -17,7 +17,7 @@ permissions:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       XCODE_VERSION: ${{ github.event.inputs.xcode || '16.2' }}
       SCHEME: IPTVLite
@@ -36,6 +36,13 @@ jobs:
           fi
           sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
           xcodebuild -version
+
+      - name: Install iOS platform
+        run: |
+          # macos-15 runner images may ship without the matching iOS simulator
+          # platform files, which makes ibtool fail with "Platform Not Installed".
+          sudo xcodebuild -downloadPlatform iOS
+          xcrun simctl list runtimes || true
 
       - name: Install XcodeGen
         run: brew install xcodegen
