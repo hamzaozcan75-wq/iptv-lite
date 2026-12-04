@@ -38,6 +38,8 @@ final class PlayerPane: UIView {
     private var videoCheckWorkItem: DispatchWorkItem?
     private var reconnectWorkItem: DispatchWorkItem?
     private var reconnectAttempt = 0
+    private var lastLiveTime: Double = -1
+    private var lastLiveTick = Date()
     private var vlcPresented = false
     private weak var host: UIViewController?
 
@@ -326,6 +328,8 @@ final class PlayerPane: UIView {
         reconnectWorkItem = nil
         failureHandled = false
         currentURL = url
+        lastLiveTime = -1
+        lastLiveTick = Date()
 
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let playerItem = AVPlayerItem(asset: asset)
@@ -448,6 +452,8 @@ final class PlayerPane: UIView {
         currentItem = nil
         currentURL = nil
         currentResume = 0
+        lastLiveTime = -1
+        lastLiveTick = Date()
         titleLabel.text = ""
         subtitleLabel.text = ""
         emptyLabel.isHidden = false
@@ -481,11 +487,12 @@ final class PlayerPane: UIView {
 
     private func tick(_ time: CMTime) {
         guard let item = currentItem else { return }
-        if item.kind != .live {
-            updateSeekLabels(time: time)
+        if item.kind == .live {
+            liveWatchdog(time: time, item: item)
+            return
         }
+        updateSeekLabels(time: time)
 
-        guard item.kind != .live else { return }
         let seconds = CMTimeGetSeconds(time)
         guard seconds.isFinite, seconds > 0 else { return }
         if Date().timeIntervalSince(lastSave) > 10 {
@@ -495,6 +502,29 @@ final class PlayerPane: UIView {
                                       seconds: seconds,
                                       duration: duration.isFinite ? duration : 0)
         }
+    }
+
+    /// AVPlayer does not always post a stall notification when a live stream
+    /// silently freezes. If the playback clock does not move for 12 seconds
+    /// while AVPlayer is waiting, rebuild the item and reconnect.
+    private func liveWatchdog(time: CMTime, item: MediaItem) {
+        guard !vlcPresented else { return }
+        let seconds = CMTimeGetSeconds(time)
+        guard seconds.isFinite, seconds > 0 else { return }
+
+        if seconds != lastLiveTime {
+            lastLiveTime = seconds
+            lastLiveTick = Date()
+            return
+        }
+
+        guard Date().timeIntervalSince(lastLiveTick) > 12,
+              player.timeControlStatus == .waitingToPlayAtSpecifiedRate,
+              reconnectWorkItem == nil else { return }
+
+        reconnectAttempt += 1
+        failureHandled = false
+        scheduleAVReconnect(item: item)
     }
 
     private func updateSeekLabels(time: CMTime) {
