@@ -19,7 +19,11 @@ Uygulama, Windows için hazırlanan **İp Tv Oynatıcısı** projesindeki kullan
 - Tüm hesaplarda ortak favoriler ve "Devam Et" listesi.
 - Film ve bölümlerde kaldığı yerden devam etme; canlı yayınlarda ilerleme kaydı tutulmaz.
 - AVPlayer üzerinden tam ekran oynatma, desteklendiği yerde PiP (resim içinde resim).
-- Yayında gömülü ses ve altyazı parçalarını seçme.
+- AVPlayer'ın çözemediği MKV, AVI, HEVC ve benzeri yayınlar için yerleşik **VLC motoru** ile otomatik yedek oynatıcı.
+- Canlı yayınlarda bağlantı koptuğunda artan bekleme süresiyle otomatik yeniden bağlanma.
+- Film ve bölümlerde sürüklenebilir arama çubuğu, ±10 saniye ileri/geri alma; VLC oynatıcıda da aynı kontroller.
+- Yayında gömülü ses ve altyazı parçalarını seçme (AVPlayer ve VLC).
+- YouTube sesinin sessiz anahtardan etkilenmemesi ve arka plandan dönüşte sesin devam etmesi.
 - Xtream dizilerinde sezon/bölüm listesi.
 - M3U listesi ve Xtream katalogları için yerel önbellek.
 - Uygulama içinde YouTube sekmesi (WKWebView), son sayfayı hatırlama, geri/ileri/ana sayfa/yenileme ve Safari'de açma.
@@ -58,14 +62,17 @@ Bu proje macOS gerektirmeden GitHub Actions üzerinde derlenebilir. Windows'ta y
 
 ## macOS/Xcode ile yerel derleme
 
-Gereksinimler: macOS 14.5 veya üzeri, Xcode 16.2 (önerilen), [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Gereksinimler: macOS 14.5 veya üzeri, Xcode 16.2 (önerilen), [XcodeGen](https://github.com/yonaskolb/XcodeGen) ve [CocoaPods](https://cocoapods.org/).
 
 ```bash
-brew install xcodegen
+brew install xcodegen cocoapods
 cd /path/to/iptv-lite
 xcodegen generate --spec project.yml
-open IPTVLite.xcodeproj
+pod install
+open IPTVLite.xcworkspace
 ```
+
+`pod install`, VLC motorunu (`MobileVLCKit`) indirir ve `IPTVLite.xcworkspace` dosyasını oluşturur. Xcode'da her zaman `.xcworkspace` dosyasını açın; `.xcodeproj` tek başına VLC çerçevesini içermez.
 
 Xcode'da:
 
@@ -78,8 +85,9 @@ Komut satırından imzasız derleme:
 
 ```bash
 xcodegen generate --spec project.yml
+pod install
 xcodebuild \
-  -project IPTVLite.xcodeproj \
+  -workspace IPTVLite.xcworkspace \
   -scheme IPTVLite \
   -configuration Release \
   -sdk iphoneos \
@@ -96,6 +104,7 @@ xcodebuild \
 ```text
 .
 ├─ project.yml                     # XcodeGen proje tanımı
+├─ Podfile                         # MobileVLCKit (VLC motoru) bağımlılığı
 ├─ IPTVLite/
 │  ├─ AppDelegate.swift            # Uygulama girişi, tema
 │  ├─ MainTabBarController.swift   # Hesaplar / Kitaplık / YouTube sekmeleri
@@ -109,7 +118,8 @@ xcodebuild \
 │  ├─ LibraryViewController.swift  # Ortak favoriler ve Devam Et
 │  ├─ AccountsViewController.swift # Hesap panosu
 │  ├─ AccountEditorViewController.swift
-│  ├─ PlayerPane.swift             # AVPlayerViewController sarmalayıcı
+│  ├─ PlayerPane.swift             # AVPlayer + satır içi arama çubuğu
+│  ├─ VLCPlayerViewController.swift# VLC motoru, tam ekran, arama, yeniden bağlanma
 │  ├─ TrackPickerViewController.swift
 │  ├─ YouTubeViewController.swift  # WKWebView YouTube sayfası
 │  ├─ AboutViewController.swift    # Hakkında, sözleşme, bileşenler
@@ -123,15 +133,18 @@ xcodebuild \
 └─ tools/make-icons.ps1             # Windows'ta uygulama simgelerini yeniden üretir
 ```
 
-## Oynatma sınırları
+## Oynatma motorları
 
-Uygulama Apple **AVPlayer** kullanır. Bu nedenle oynatma, iPad'in yerleşik kod çözücüleriyle sınırlıdır:
+Uygulama iki oynatıcı kullanır:
 
-- Desteklenen: HLS (`.m3u8`), MP4, MOV, M4V ve AVPlayer'ın desteklediği diğer akışlar.
-- Desteklenmeyebilir: MKV, AVI, WMV, FLV, WebM ve ilerlemeli MPEG-TS (`.ts`).
-- Xtream canlı yayın adresleri önce `.m3u8` olarak denenir; sağlayıcı HLS sunmuyorsa `.ts` adresine geri dönülür. `.ts` yayın AVPlayer'da açılmazsa uygulama VLC'ye aktarma seçeneği sunar.
-- Xtream sağlayıcısının gönderdiği harici altyazı dosyaları bu API modelinde yer almaz. Yalnızca yayının içine gömülü ses/altyazı parçaları seçilebilir.
-- HTTP yayınları için `NSAppTransportSecurity` izinleri açıktır. Bu, yalnızca kullanıcı tarafından eklenen yayın adreslerinin çalışabilmesi içindir.
+- **AVPlayer:** HLS (`.m3u8`), MP4, MOV, M4V gibi Apple'ın yerleşik olarak desteklediği yayınlarda birincil oynatıcıdır. PiP ve sistem oynatma kontrolleri burada çalışır.
+- **VLC (MobileVLCKit):** AVPlayer yayını açamazsa veya ses gelip görüntü gelmezse uygulama otomatik olarak VLC motoruna geçer. MKV, AVI, WMV, FLV, WebM, HEVC ve ilerlemeli MPEG-TS (`.ts`) yayınlar bu motorla oynatılır. VLC ekranında ses/altyazı seçimi, sürüklenebilir arama çubuğu, ±10 saniye atlama ve canlı yayınlarda otomatik yeniden bağlanma bulunur.
+
+Xtream canlı yayın adresleri önce `.m3u8` olarak denenir; sağlayıcı HLS sunmuyorsa `.ts` adresine geri dönülür. `.ts` yayın AVPlayer'da açılmazsa VLC motoru devreye girer.
+
+Xtream sağlayıcısının gönderdiği harici altyazı dosyaları bu API modelinde yer almaz. Yalnızca yayının içine gömülü ses/altyazı parçaları seçilebilir.
+
+HTTP yayınları için `NSAppTransportSecurity` izinleri açıktır. Bu, yalnızca kullanıcı tarafından eklenen yayın adreslerinin çalışabilmesi içindir.
 
 ## YouTube sekmesi
 

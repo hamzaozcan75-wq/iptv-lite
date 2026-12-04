@@ -15,12 +15,30 @@ final class PlayerPane: UIView {
     private let spinner = UIActivityIndicatorView(style: .whiteLarge)
     private let statusLabel = makeLabel("", size: 12, color: Theme.textSecondary)
 
+    // Seek controls for movies and episodes. They stay visible so the user can
+    // scrub forward/backward without waiting for the native player controls.
+    private let seekBar = UIView()
+    private let rewindButton = UIButton(type: .system)
+    private let playPauseButton = UIButton(type: .system)
+    private let forwardButton = UIButton(type: .system)
+    private let slider = UISlider()
+    private let elapsedLabel = makeLabel("0:00", size: 10, color: Theme.textSecondary)
+    private let durationLabel = makeLabel("0:00", size: 10, color: Theme.textSecondary)
+
     private var timeObserver: Any?
     private var statusObservation: NSKeyValueObservation?
     private var currentItem: MediaItem?
+    private var currentURL: URL?
+    private var currentResume: Double = 0
     private var fallbackTried = false
+    private var failureHandled = false
     private var lastSave = Date.distantPast
     private var installed = false
+    private var isSeeking = false
+    private var videoCheckWorkItem: DispatchWorkItem?
+    private var reconnectWorkItem: DispatchWorkItem?
+    private var reconnectAttempt = 0
+    private var vlcPresented = false
     private weak var host: UIViewController?
 
     var onFavoriteChanged: (() -> Void)?
@@ -40,6 +58,8 @@ final class PlayerPane: UIView {
             player.removeTimeObserver(observer)
         }
         statusObservation?.invalidate()
+        videoCheckWorkItem?.cancel()
+        reconnectWorkItem?.cancel()
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -98,6 +118,7 @@ final class PlayerPane: UIView {
         addSubview(emptyLabel)
         addSubview(spinner)
         addSubview(statusLabel)
+        setupSeekBar()
 
         NSLayoutConstraint.activate([
             topBar.topAnchor.constraint(equalTo: topAnchor),
@@ -137,7 +158,7 @@ final class PlayerPane: UIView {
         player.volume = 1.0
 
         timeObserver = player.addPeriodicTimeObserver(
-            forInterval: CMTime(seconds: 2, preferredTimescale: 600),
+            forInterval: CMTime(seconds: 1, preferredTimescale: 600),
             queue: .main) { [weak self] time in
                 self?.tick(time)
         }
@@ -158,6 +179,93 @@ final class PlayerPane: UIView {
                                                selector: #selector(itemStalled(_:)),
                                                name: .AVPlayerItemPlaybackStalled,
                                                object: nil)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(itemEnded(_:)),
+                                               name: .AVPlayerItemDidPlayToEndTime,
+                                               object: nil)
+    }
+
+    private func setupSeekBar() {
+        seekBar.backgroundColor = UIColor(white: 0, alpha: 0.68)
+        seekBar.translatesAutoresizingMaskIntoConstraints = false
+        seekBar.isHidden = true
+        addSubview(seekBar)
+
+        rewindButton.setTitle("−10", for: .normal)
+        rewindButton.setTitleColor(.white, for: .normal)
+        rewindButton.titleLabel?.font = Theme.font(12, weight: .bold)
+        rewindButton.addTarget(self, action: #selector(rewindTapped), for: .touchUpInside)
+        rewindButton.translatesAutoresizingMaskIntoConstraints = false
+
+        playPauseButton.setTitle("▶", for: .normal)
+        playPauseButton.setTitleColor(.white, for: .normal)
+        playPauseButton.titleLabel?.font = Theme.font(13, weight: .bold)
+        playPauseButton.addTarget(self, action: #selector(playPauseTapped), for: .touchUpInside)
+        playPauseButton.translatesAutoresizingMaskIntoConstraints = false
+
+        forwardButton.setTitle("+10", for: .normal)
+        forwardButton.setTitleColor(.white, for: .normal)
+        forwardButton.titleLabel?.font = Theme.font(12, weight: .bold)
+        forwardButton.addTarget(self, action: #selector(forwardTapped), for: .touchUpInside)
+        forwardButton.translatesAutoresizingMaskIntoConstraints = false
+
+        slider.minimumValue = 0
+        slider.maximumValue = 1
+        slider.isContinuous = true
+        slider.minimumTrackTintColor = Theme.accent
+        slider.maximumTrackTintColor = UIColor(white: 0.7, alpha: 0.5)
+        slider.translatesAutoresizingMaskIntoConstraints = false
+        slider.addTarget(self, action: #selector(sliderTouchDown), for: .touchDown)
+        slider.addTarget(self, action: #selector(sliderChanged), for: .valueChanged)
+        slider.addTarget(self, action: #selector(sliderTouchUp), for: .touchUpInside)
+        slider.addTarget(self, action: #selector(sliderTouchUp), for: .touchUpOutside)
+        slider.addTarget(self, action: #selector(sliderTouchUp), for: .touchCancel)
+
+        elapsedLabel.textAlignment = .right
+        elapsedLabel.translatesAutoresizingMaskIntoConstraints = false
+        durationLabel.textAlignment = .left
+        durationLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        seekBar.addSubview(rewindButton)
+        seekBar.addSubview(playPauseButton)
+        seekBar.addSubview(forwardButton)
+        seekBar.addSubview(slider)
+        seekBar.addSubview(elapsedLabel)
+        seekBar.addSubview(durationLabel)
+
+        NSLayoutConstraint.activate([
+            seekBar.leadingAnchor.constraint(equalTo: leadingAnchor),
+            seekBar.trailingAnchor.constraint(equalTo: trailingAnchor),
+            seekBar.bottomAnchor.constraint(equalTo: bottomAnchor),
+            seekBar.heightAnchor.constraint(equalToConstant: 38),
+
+            rewindButton.leadingAnchor.constraint(equalTo: seekBar.leadingAnchor, constant: 6),
+            rewindButton.centerYAnchor.constraint(equalTo: seekBar.centerYAnchor),
+            rewindButton.widthAnchor.constraint(equalToConstant: 36),
+            rewindButton.heightAnchor.constraint(equalToConstant: 32),
+
+            playPauseButton.leadingAnchor.constraint(equalTo: rewindButton.trailingAnchor, constant: 2),
+            playPauseButton.centerYAnchor.constraint(equalTo: seekBar.centerYAnchor),
+            playPauseButton.widthAnchor.constraint(equalToConstant: 34),
+            playPauseButton.heightAnchor.constraint(equalToConstant: 32),
+
+            forwardButton.leadingAnchor.constraint(equalTo: playPauseButton.trailingAnchor, constant: 2),
+            forwardButton.centerYAnchor.constraint(equalTo: seekBar.centerYAnchor),
+            forwardButton.widthAnchor.constraint(equalToConstant: 36),
+            forwardButton.heightAnchor.constraint(equalToConstant: 32),
+
+            slider.leadingAnchor.constraint(equalTo: forwardButton.trailingAnchor, constant: 6),
+            slider.centerYAnchor.constraint(equalTo: seekBar.centerYAnchor),
+
+            elapsedLabel.leadingAnchor.constraint(equalTo: slider.trailingAnchor, constant: 6),
+            elapsedLabel.centerYAnchor.constraint(equalTo: seekBar.centerYAnchor),
+            elapsedLabel.widthAnchor.constraint(equalToConstant: 40),
+
+            durationLabel.leadingAnchor.constraint(equalTo: elapsedLabel.trailingAnchor, constant: 2),
+            durationLabel.trailingAnchor.constraint(equalTo: seekBar.trailingAnchor, constant: -8),
+            durationLabel.centerYAnchor.constraint(equalTo: seekBar.centerYAnchor),
+            durationLabel.widthAnchor.constraint(equalToConstant: 40)
+        ])
     }
 
     func install(in parent: UIViewController) {
@@ -187,19 +295,38 @@ final class PlayerPane: UIView {
             return
         }
 
+        statusObservation?.invalidate()
+        videoCheckWorkItem?.cancel()
+        videoCheckWorkItem = nil
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+
         currentItem = item
+        currentURL = url
+        currentResume = resume
         fallbackTried = false
+        failureHandled = false
+        reconnectAttempt = 0
+        vlcPresented = false
         titleLabel.text = item.name
         subtitleLabel.text = "\(item.accountName) · \(item.kind.shortTitle)"
         emptyLabel.isHidden = true
         statusLabel.text = ""
         spinner.startAnimating()
         updateFavoriteButtons()
+        updateSeekBarVisibility()
         start(url: url, item: item, resume: resume, isFallback: false)
     }
 
     private func start(url: URL, item: MediaItem, resume: Double, isFallback: Bool) {
         statusObservation?.invalidate()
+        videoCheckWorkItem?.cancel()
+        videoCheckWorkItem = nil
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+        failureHandled = false
+        currentURL = url
+
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let playerItem = AVPlayerItem(asset: asset)
         playerItem.preferredForwardBufferDuration = item.kind == .live ? 2.0 : 4.0
@@ -209,18 +336,21 @@ final class PlayerPane: UIView {
         statusObservation = playerItem.observe(\.status, options: [.new, .initial]) { [weak self] observed, _ in
             guard let self = self else { return }
             DispatchQueue.main.async {
+                guard self.currentItem?.key == item.key, !self.vlcPresented else { return }
                 switch observed.status {
                 case .readyToPlay:
                     self.spinner.stopAnimating()
                     self.statusLabel.text = ""
+                    self.reconnectAttempt = 0
                     if resume > 5, item.kind != .live {
                         let time = CMTime(seconds: resume, preferredTimescale: 600)
                         self.player.seek(to: time, toleranceBefore: CMTime.zero, toleranceAfter: CMTime.zero)
                     }
                     self.player.play()
+                    self.scheduleVideoCheck(item: item, playerItem: playerItem)
                 case .failed:
                     self.spinner.stopAnimating()
-                    self.handleFailure(item: item, error: observed.error, isFallback: isFallback)
+                    self.handleFailure(item: item, error: observed.error, usedFallback: isFallback)
                 default:
                     break
                 }
@@ -230,30 +360,100 @@ final class PlayerPane: UIView {
         player.play()
     }
 
-    private func handleFailure(item: MediaItem, error: Error?, isFallback: Bool) {
-        if !isFallback, !fallbackTried,
+    /// AVPlayer keeps playing audio for streams whose video codec it cannot
+    /// decode. Detect that case and switch to the VLC engine.
+    private func scheduleVideoCheck(item: MediaItem, playerItem: AVPlayerItem, attempt: Int = 0) {
+        videoCheckWorkItem?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self,
+                  self.currentItem?.key == item.key,
+                  !self.vlcPresented,
+                  self.player.currentItem === playerItem else { return }
+
+            let size = playerItem.presentationSize
+            if size.width > 1 && size.height > 1 {
+                return
+            }
+
+            // Do not interrupt a modal player (for example the native
+            // full-screen AVPlayer view). Check again after it is dismissed.
+            if self.host?.presentedViewController != nil && attempt < 6 {
+                self.scheduleVideoCheck(item: item, playerItem: playerItem, attempt: attempt + 1)
+                return
+            }
+
+            // While the stream is still opening, wait for the first frames.
+            if self.player.timeControlStatus != .playing && attempt < 4 {
+                self.scheduleVideoCheck(item: item, playerItem: playerItem, attempt: attempt + 1)
+                return
+            }
+
+            self.presentVLC(item: item, resume: self.currentResume)
+        }
+        videoCheckWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0, execute: work)
+    }
+
+    private func handleFailure(item: MediaItem, error: Error?, usedFallback: Bool) {
+        guard currentItem?.key == item.key, !vlcPresented else { return }
+        if failureHandled { return }
+        failureHandled = true
+
+        if !usedFallback, !fallbackTried,
            let fallback = item.fallbackURL, fallback != item.url,
            let url = URL(string: fallback) {
             fallbackTried = true
             statusLabel.text = "Alternatif adres deneniyor…"
+            spinner.startAnimating()
             start(url: url, item: item, resume: 0, isFallback: true)
             return
         }
-        let message = error?.localizedDescription ?? "Bilinmeyen hata"
-        statusLabel.text = "Yayın açılamadı"
-        showError("Yayın açılamadı.\n\(message)", item: item)
+
+        if item.kind == .live, reconnectAttempt < 2 {
+            reconnectAttempt += 1
+            scheduleAVReconnect(item: item)
+            return
+        }
+
+        presentVLC(item: item, resume: currentResume)
+    }
+
+    private func scheduleAVReconnect(item: MediaItem) {
+        reconnectWorkItem?.cancel()
+        let delay = min(pow(2.0, Double(reconnectAttempt)), 8.0)
+        statusLabel.text = "Bağlantı yeniden kuruluyor…"
+        spinner.startAnimating()
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self, self.currentItem?.key == item.key, !self.vlcPresented else { return }
+            guard let url = self.currentURL ?? item.playURL else { return }
+            self.reconnectWorkItem = nil
+            self.start(url: url,
+                       item: item,
+                       resume: self.currentResume,
+                       isFallback: self.fallbackTried)
+        }
+        reconnectWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
     func stop() {
         saveProgress(force: true)
+        statusObservation?.invalidate()
+        videoCheckWorkItem?.cancel()
+        videoCheckWorkItem = nil
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
         player.pause()
         player.replaceCurrentItem(with: nil)
         currentItem = nil
+        currentURL = nil
+        currentResume = 0
         titleLabel.text = ""
         subtitleLabel.text = ""
         emptyLabel.isHidden = false
         spinner.stopAnimating()
         statusLabel.text = ""
+        seekBar.isHidden = true
         updateFavoriteButtons()
     }
 
@@ -262,6 +462,7 @@ final class PlayerPane: UIView {
         guard currentItem != nil else { return }
         saveProgress(force: true)
         player.pause()
+        updatePlayPauseButton()
         statusLabel.text = "Oynatma duraklatıldı"
     }
 
@@ -279,7 +480,12 @@ final class PlayerPane: UIView {
     }
 
     private func tick(_ time: CMTime) {
-        guard let item = currentItem, item.kind != .live else { return }
+        guard let item = currentItem else { return }
+        if item.kind != .live {
+            updateSeekLabels(time: time)
+        }
+
+        guard item.kind != .live else { return }
         let seconds = CMTimeGetSeconds(time)
         guard seconds.isFinite, seconds > 0 else { return }
         if Date().timeIntervalSince(lastSave) > 10 {
@@ -291,6 +497,36 @@ final class PlayerPane: UIView {
         }
     }
 
+    private func updateSeekLabels(time: CMTime) {
+        guard !isSeeking, let playerItem = player.currentItem else { return }
+        let seconds = CMTimeGetSeconds(time)
+        let duration = playerItem.duration.seconds
+        guard seconds.isFinite, seconds >= 0, duration.isFinite, duration > 0 else {
+            updatePlayPauseButton()
+            return
+        }
+        slider.value = Float(min(max(seconds / duration, 0), 1))
+        elapsedLabel.text = PlayerPane.format(seconds: seconds)
+        durationLabel.text = PlayerPane.format(seconds: duration)
+        updatePlayPauseButton()
+    }
+
+    private func updatePlayPauseButton() {
+        let playing = player.rate > 0 && player.timeControlStatus != .paused
+        playPauseButton.setTitle(playing ? "❚❚" : "▶", for: .normal)
+    }
+
+    private func updateSeekBarVisibility() {
+        let visible = currentItem != nil && currentItem?.kind != .live
+        seekBar.isHidden = !visible
+        if !visible {
+            isSeeking = false
+            slider.value = 0
+            elapsedLabel.text = "0:00"
+            durationLabel.text = "0:00"
+        }
+    }
+
     @objc private func appWillResignActive() {
         saveProgress(force: true)
     }
@@ -298,24 +534,118 @@ final class PlayerPane: UIView {
     @objc private func itemFailed(_ note: Notification) {
         guard let failed = note.object as? AVPlayerItem, failed === player.currentItem,
               let item = currentItem else { return }
-        handleFailure(item: item, error: note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error,
-                      isFallback: fallbackTried)
+        handleFailure(item: item,
+                      error: note.userInfo?[AVPlayerItemFailedToPlayToEndTimeErrorKey] as? Error,
+                      usedFallback: fallbackTried)
     }
 
     @objc private func itemStalled(_ note: Notification) {
         guard let stalled = note.object as? AVPlayerItem, stalled === player.currentItem,
-              let item = currentItem else { return }
-        statusLabel.text = "Bağlantı yeniden kuruluyor…"
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            guard let self = self, self.currentItem?.key == item.key else { return }
-            self.player.play()
+              let item = currentItem, !vlcPresented else { return }
+
+        if item.kind == .live {
+            guard reconnectWorkItem == nil else { return }
+            reconnectAttempt += 1
+            failureHandled = false
+            scheduleAVReconnect(item: item)
+        } else {
+            statusLabel.text = "Bağlantı bekleniyor…"
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                guard let self = self, self.currentItem?.key == item.key, !self.vlcPresented else { return }
+                if self.player.timeControlStatus != .playing {
+                    self.player.play()
+                }
+            }
         }
+    }
+
+    @objc private func itemEnded(_ note: Notification) {
+        guard let ended = note.object as? AVPlayerItem, ended === player.currentItem,
+              let item = currentItem, item.kind == .live, !vlcPresented else { return }
+        reconnectAttempt += 1
+        failureHandled = false
+        scheduleAVReconnect(item: item)
     }
 
     private func activateAudioSession() {
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .moviePlayback, options: [])
         try? session.setActive(true)
+    }
+
+    // MARK: - Seek actions
+
+    @objc private func playPauseTapped() {
+        guard currentItem != nil else { return }
+        if player.rate > 0 {
+            player.pause()
+        } else {
+            player.play()
+        }
+        updatePlayPauseButton()
+    }
+
+    @objc private func rewindTapped() {
+        seek(by: -10)
+    }
+
+    @objc private func forwardTapped() {
+        seek(by: 10)
+    }
+
+    private func seek(by delta: Double) {
+        guard let item = currentItem, item.kind != .live else { return }
+        let current = player.currentTime().seconds
+        guard current.isFinite else { return }
+        let duration = player.currentItem?.duration.seconds ?? 0
+        var target = current + delta
+        if duration.isFinite, duration > 0 {
+            target = min(max(target, 0), max(duration - 1, 0))
+        } else {
+            target = max(target, 0)
+        }
+        player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                    toleranceBefore: CMTime.zero,
+                    toleranceAfter: CMTime.zero)
+        updatePlayPauseButton()
+    }
+
+    @objc private func sliderTouchDown() {
+        isSeeking = true
+    }
+
+    @objc private func sliderChanged() {
+        guard let item = currentItem, item.kind != .live else { return }
+        let duration = player.currentItem?.duration.seconds ?? 0
+        if duration.isFinite, duration > 0 {
+            elapsedLabel.text = PlayerPane.format(seconds: duration * Double(slider.value))
+        }
+    }
+
+    @objc private func sliderTouchUp() {
+        guard let item = currentItem, item.kind != .live else {
+            isSeeking = false
+            return
+        }
+        let duration = player.currentItem?.duration.seconds ?? 0
+        if duration.isFinite, duration > 0 {
+            let target = duration * Double(slider.value)
+            player.seek(to: CMTime(seconds: target, preferredTimescale: 600),
+                        toleranceBefore: CMTime.zero,
+                        toleranceAfter: CMTime.zero)
+        }
+        isSeeking = false
+    }
+
+    private static func format(seconds: Double) -> String {
+        let total = max(Int(seconds.rounded()), 0)
+        let hours = total / 3600
+        let minutes = (total % 3600) / 60
+        let secs = total % 60
+        if hours > 0 {
+            return String(format: "%d:%02d:%02d", hours, minutes, secs)
+        }
+        return String(format: "%d:%02d", minutes, secs)
     }
 
     // MARK: - Favorite and tracks
@@ -343,9 +673,15 @@ final class PlayerPane: UIView {
 
         if audio == nil && subtitles == nil {
             let alert = UIAlertController(title: "Ses / Altyazı",
-                                          message: "Bu yayında seçilebilir ses veya altyazı parçası yok.",
+                                          message: "AVPlayer bu yayında seçilebilir ses veya altyazı parçası bulamadı. VLC motoru daha fazla parçayı destekler.",
                                           preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "Tamam", style: .default))
+            alert.addAction(UIAlertAction(title: "VLC ile aç", style: .default) { [weak self] _ in
+                guard let self = self, let item = self.currentItem else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    self.presentVLC(item: item, resume: self.currentResume)
+                }
+            })
+            alert.addAction(UIAlertAction(title: "Tamam", style: .cancel, handler: nil))
             host.present(alert, animated: true)
             return
         }
@@ -367,12 +703,43 @@ final class PlayerPane: UIView {
         host.present(navigation, animated: true, completion: nil)
     }
 
+    // MARK: - VLC fallback
+
+    func presentVLC(item: MediaItem, resume: Double) {
+        guard !vlcPresented, let host = host, host.presentedViewController == nil else { return }
+        vlcPresented = true
+        saveProgress(force: true)
+        player.pause()
+        statusObservation?.invalidate()
+        spinner.stopAnimating()
+        statusLabel.text = "VLC motoruyla oynatılıyor…"
+
+        let controller = VLCPlayerViewController(item: item, startSeconds: resume)
+        controller.modalPresentationStyle = .fullScreen
+        controller.onClose = { [weak self] in
+            guard let self = self else { return }
+            self.vlcPresented = false
+            if self.currentItem?.key == item.key {
+                self.stop()
+            }
+        }
+        host.present(controller, animated: true, completion: nil)
+    }
+
     // MARK: - Errors
 
     private func showError(_ message: String, item: MediaItem? = nil) {
         guard let host = host, host.presentedViewController == nil else { return }
         let alert = UIAlertController(title: "Oynatma hatası", message: message, preferredStyle: .alert)
-        alert.addAction(UIAlertAction(title: "Tamam", style: .default))
+
+        if let item = item {
+            alert.addAction(UIAlertAction(title: "VLC ile aç", style: .default) { [weak self] _ in
+                guard let self = self else { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    self.presentVLC(item: item, resume: self.currentResume)
+                }
+            })
+        }
 
         if let item = item,
            let url = item.playURL,
@@ -380,11 +747,13 @@ final class PlayerPane: UIView {
            UIApplication.shared.canOpenURL(vlcScheme) {
             let encoded = url.absoluteString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
             if let vlcURL = URL(string: "vlc-x-callback://x-callback-url/stream?url=\(encoded)") {
-                alert.addAction(UIAlertAction(title: "VLC'de aç", style: .default) { _ in
+                alert.addAction(UIAlertAction(title: "Harici VLC'de aç", style: .default) { _ in
                     UIApplication.shared.open(vlcURL, options: [:], completionHandler: nil)
                 })
             }
         }
+
+        alert.addAction(UIAlertAction(title: "Tamam", style: .cancel, handler: nil))
         host.present(alert, animated: true, completion: nil)
     }
 }

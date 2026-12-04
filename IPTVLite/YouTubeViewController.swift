@@ -1,5 +1,6 @@
 import UIKit
 import WebKit
+import AVFoundation
 
 final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUIDelegate {
     private let homeURL = URL(string: "https://m.youtube.com/")!
@@ -12,17 +13,51 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
                                       size: 12, color: Theme.textSecondary)
     private let retryButton = UIButton(type: .system)
 
+    // Safari's user agent makes YouTube serve H.264 streams that iOS 12 can
+    // decode. Some videos otherwise arrive in codecs the old WebKit cannot play.
+    private let safariUserAgent = "Mozilla/5.0 (iPad; CPU OS 12_5 like Mac OS X) " +
+        "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.2 Mobile/15E148 Safari/604.1"
+
     private lazy var webView: WKWebView = {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
         configuration.allowsPictureInPictureMediaPlayback = true
+        configuration.allowsAirPlayForMediaPlayback = true
         if #available(iOS 10.0, *) {
             configuration.mediaTypesRequiringUserActionForPlayback = []
         }
         configuration.preferences.javaScriptEnabled = true
         configuration.websiteDataStore = .default()
 
+        // Older YouTube builds occasionally start the main player muted or in
+        // a state where the audio track is not selected. Unmute the visible
+        // player element so sound is always on.
+        let audioScript = """
+        (function(){
+          function forceAudio(){
+            var media = document.querySelectorAll('video,audio');
+            for (var i = 0; i < media.length; i++) {
+              try {
+                var m = media[i];
+                if (!m.paused && m.offsetWidth > 200) {
+                  if (m.muted) { m.muted = false; }
+                  if (m.volume < 0.05) { m.volume = 1; }
+                }
+              } catch (e) {}
+            }
+          }
+          if (!window.__iptvAudioTimer) {
+            window.__iptvAudioTimer = setInterval(forceAudio, 1500);
+          }
+        })();
+        """
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: audioScript,
+                         injectionTime: .atDocumentEnd,
+                         forMainFrameOnly: false))
+
         let web = WKWebView(frame: .zero, configuration: configuration)
+        web.customUserAgent = safariUserAgent
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
@@ -40,6 +75,8 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
     private var backObservation: NSKeyValueObservation?
     private var forwardObservation: NSKeyValueObservation?
     private var hasLoaded = false
+    private var interruptionObserver: NSObjectProtocol?
+    private var activationObserver: NSObjectProtocol?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -94,10 +131,17 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
         }
 
         updateNavigationButtons()
+        observeAudioSession()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        activateAudioSession()
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        activateAudioSession()
         guard !hasLoaded else { return }
         hasLoaded = true
 
@@ -118,11 +162,47 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
         progressObservation?.invalidate()
         backObservation?.invalidate()
         forwardObservation?.invalidate()
+        if let observer = interruptionObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = activationObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
         if isViewLoaded {
             webView.navigationDelegate = nil
             webView.uiDelegate = nil
             webView.stopLoading()
         }
+    }
+
+    // MARK: - Audio session
+
+    /// WKWebView media uses the app's audio session. Without the `.playback`
+    /// category the iPad silent switch can mute YouTube completely.
+    private func activateAudioSession() {
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback, options: [])
+        try? session.setActive(true)
+    }
+
+    private func observeAudioSession() {
+        guard interruptionObserver == nil else { return }
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main) { [weak self] note in
+                guard let info = note.userInfo,
+                      let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+                      let type = AVAudioSession.InterruptionType(rawValue: raw),
+                      type == .ended else { return }
+                self?.activateAudioSession()
+            }
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main) { [weak self] _ in
+                self?.activateAudioSession()
+            }
     }
 
     // MARK: - Layout

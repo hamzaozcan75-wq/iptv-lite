@@ -50,10 +50,19 @@ jobs:
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
 
+      - name: Install CocoaPods dependencies
+        run: |
+          if ! command -v pod >/dev/null 2>&1; then
+            gem install cocoapods --no-document
+          fi
+          pod --version
+          pod install --repo-update
+          ls -la IPTVLite.xcworkspace
+
       - name: Build unsigned app
         run: |
           xcodebuild \
-            -project IPTVLite.xcodeproj \
+            -workspace IPTVLite.xcworkspace \
             -scheme "$SCHEME" \
             -configuration Release \
             -sdk iphoneos \
@@ -70,6 +79,7 @@ jobs:
         run: |
           APP_PATH="build/Build/Products/Release-iphoneos/${APP_NAME}.app"
           test -d "$APP_PATH"
+          test -d "$APP_PATH/Frameworks/MobileVLCKit.framework"
           rm -rf Payload IPTVLite-unsigned.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" Payload/
