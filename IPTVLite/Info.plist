@@ -40,13 +40,11 @@
 	<string>12.0</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
+		<!-- On iOS 10+, NSAllowsArbitraryLoads is ignored if any of the
+		     fine-grained ATS keys are present. IPTV portals are arbitrary
+		     user-supplied servers, often plain HTTP, so keep the global
+		     exception only. -->
 		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-		<key>NSAllowsArbitraryLoadsForMedia</key>
-		<true/>
-		<key>NSAllowsArbitraryLoadsInWebContent</key>
-		<true/>
-		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
 	<key>NSHumanReadableCopyright</key>
