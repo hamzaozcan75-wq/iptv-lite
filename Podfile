@@ -5,7 +5,7 @@ inhibit_all_warnings!
 target 'IPTVLite' do
   # libVLC adds support for MKV, AVI, HEVC, MPEG-TS and other codecs that
   # AVPlayer cannot decode on iOS 12.
-  pod 'MobileVLCKit', '3.3.16'
+  pod 'MobileVLCKit', '3.3.17'
 end
 
 post_install do |installer|
