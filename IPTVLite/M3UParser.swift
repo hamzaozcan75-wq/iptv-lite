@@ -1,7 +1,13 @@
 import Foundation
 
 final class M3UParser {
+    #if MODERN
+    // Modern iOS devices have enough RAM for the complete playlist, so the
+    // 60k safety cap used on the 1 GB iPad Air is not applied.
+    static let maxItems = Int.max
+    #else
     static let maxItems = 60000
+    #endif
 
     private let account: Account
     private let baseURL: URL

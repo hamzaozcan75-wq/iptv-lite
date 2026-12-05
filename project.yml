@@ -45,11 +45,45 @@ targets:
         PRODUCT_NAME: IPTVLite
         TARGETED_DEVICE_FAMILY: "2"
 
+  # Current-iOS build. It reuses the exact same sources as the iOS 12 target;
+  # only the deployment target, Info.plist and the MODERN compile condition
+  # differ. The iOS 12 target above stays untouched.
+  IPTVLiteModern:
+    type: application
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: IPTVLite
+        excludes:
+          - Info.plist
+    settings:
+      base:
+        PRODUCT_NAME: IPTVLiteModern
+        PRODUCT_BUNDLE_IDENTIFIER: com.hamzaozcan.iptvlite
+        MARKETING_VERSION: "1.1.0"
+        CURRENT_PROJECT_VERSION: "2"
+        INFOPLIST_FILE: IPTVLiteModern/Info.plist
+        IPHONEOS_DEPLOYMENT_TARGET: "18.0"
+        TARGETED_DEVICE_FAMILY: "2"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "MODERN $(inherited)"
+
 schemes:
   IPTVLite:
     build:
       targets:
         IPTVLite: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+  IPTVLiteModern:
+    build:
+      targets:
+        IPTVLiteModern: all
     run:
       config: Debug
     profile:

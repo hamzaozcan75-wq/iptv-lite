@@ -6,7 +6,12 @@ struct APIError: LocalizedError {
 }
 
 struct XtreamAPI {
+    #if MODERN
+    // No 60k cap on modern devices; load every stream the provider returns.
+    static let maxItems = Int.max
+    #else
     static let maxItems = 60000
+    #endif
 
     let account: Account
     var timeout: TimeInterval = 45

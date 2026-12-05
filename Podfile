@@ -8,6 +8,11 @@ target 'IPTVLite' do
   pod 'MobileVLCKit', '3.3.17'
 end
 
+# Current-iOS build of the same app. Same sources, modern deployment target.
+target 'IPTVLiteModern' do
+  pod 'MobileVLCKit', '3.3.17'
+end
+
 post_install do |installer|
   installer.pods_project.targets.each do |target|
     target.build_configurations.each do |config|

@@ -95,3 +95,40 @@ jobs:
           path: IPTVLite-unsigned.ipa
           if-no-files-found: error
           retention-days: 30
+
+      - name: Build modern unsigned app
+        run: |
+          xcodebuild \
+            -workspace IPTVLite.xcworkspace \
+            -scheme IPTVLiteModern \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build-modern \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+
+      - name: Package modern IPA
+        run: |
+          APP_PATH="build-modern/Build/Products/Release-iphoneos/IPTVLiteModern.app"
+          test -d "$APP_PATH"
+          test -d "$APP_PATH/Frameworks/MobileVLCKit.framework"
+          rm -rf PayloadModern IPTVLiteModern-unsigned.ipa
+          mkdir -p PayloadModern
+          cp -R "$APP_PATH" PayloadModern/
+          ditto -c -k --sequesterRsrc --keepParent PayloadModern IPTVLiteModern-unsigned.ipa
+          ls -lh IPTVLiteModern-unsigned.ipa
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist"
+
+      - name: Upload modern IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: IPTVLiteModern-unsigned-ipa
+          path: IPTVLiteModern-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
