@@ -7,8 +7,9 @@ Bu rehber, **iOS 18.0 ve üzeri** çalışan iPhone ve iPad'ler için hazırlana
 | Bilgi | Değer |
 | --- | --- |
 | Dosya | `D:\Iptv\dist\IPTVLiteModern-unsigned.ipa` |
-| Boyut | 14.808.132 bayt |
-| SHA-256 | `12f6bd918dae7049daeb80e0b4c11f790f589fb1ad5d5e7b146bc84262939ac1` |
+| Boyut | 14.807.120 bayt |
+| SHA-256 | `42211d6ad6f709b539cd70e670c9a193ca977044cbcecb3a60dc80d0e1b186a1` |
+| Paket kökü | `Payload/IPTVLiteModern.app` |
 | Paket kimliği | `com.hamzaozcan.iptvlite` |
 | Sürüm | `1.1.0 (2)` |
 | Minimum iOS | `18.0` |
@@ -129,4 +130,5 @@ Modern sürümde 60.000 öğe sınırı yoktur. 190.000 kanallı büyük listele
 - Mimari: `arm64`
 - Cihaz ailesi: iPhone ve iPad
 - ATS: yalnızca `NSAllowsArbitraryLoads = true`
-- SHA-256: `12f6bd918dae7049daeb80e0b4c11f790f589fb1ad5d5e7b146bc84262939ac1`
+- Paket kökü: `Payload/IPTVLiteModern.app`
+- SHA-256: `42211d6ad6f709b539cd70e670c9a193ca977044cbcecb3a60dc80d0e1b186a1`

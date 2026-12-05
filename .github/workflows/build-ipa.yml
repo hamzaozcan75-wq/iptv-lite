@@ -85,6 +85,8 @@ jobs:
           cp -R "$APP_PATH" Payload/
           ditto -c -k --sequesterRsrc --keepParent Payload IPTVLite-unsigned.ipa
           ls -lh IPTVLite-unsigned.ipa
+          test -f "Payload/IPTVLite.app/Info.plist"
+          unzip -l IPTVLite-unsigned.ipa | head -12
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist"
 
@@ -117,11 +119,15 @@ jobs:
           APP_PATH="build-modern/Build/Products/Release-iphoneos/IPTVLiteModern.app"
           test -d "$APP_PATH"
           test -d "$APP_PATH/Frameworks/MobileVLCKit.framework"
-          rm -rf PayloadModern IPTVLiteModern-unsigned.ipa
-          mkdir -p PayloadModern
-          cp -R "$APP_PATH" PayloadModern/
-          ditto -c -k --sequesterRsrc --keepParent PayloadModern IPTVLiteModern-unsigned.ipa
+          # An IPA must always have the exact root folder name "Payload".
+          # Sideloadly rejects the archive with no_app_root otherwise.
+          rm -rf Payload IPTVLiteModern-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload IPTVLiteModern-unsigned.ipa
           ls -lh IPTVLiteModern-unsigned.ipa
+          test -f "Payload/IPTVLiteModern.app/Info.plist"
+          unzip -l IPTVLiteModern-unsigned.ipa | head -12
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist"
 
