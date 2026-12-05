@@ -66,6 +66,16 @@ final class ImageLoader {
                                                        sourceOptions as CFDictionary) else {
             return nil
         }
+        // Refuse decompression bombs. Even a downsample has to decode the
+        // source once, and a single absurdly large logo can exhaust the iPad.
+        if let rawProperties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil),
+           let properties = rawProperties as? [CFString: Any],
+           let width = (properties[kCGImagePropertyPixelWidth] as? NSNumber)?.intValue,
+           let height = (properties[kCGImagePropertyPixelHeight] as? NSNumber)?.intValue,
+           width > 0, height > 0,
+           width * height > 24_000_000 {
+            return nil
+        }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
