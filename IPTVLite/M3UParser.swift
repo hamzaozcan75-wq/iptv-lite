@@ -61,14 +61,21 @@ final class M3UParser {
             let parts = carry.split(separator: 0x0A, omittingEmptySubsequences: false)
             if parts.count <= 1 { continue }
             for index in 0..<(parts.count - 1) {
-                process(bytes: parts[index])
+                // Drain per-line temporaries. A large playlist has hundreds of
+                // thousands of lines; without this the autoreleased strings,
+                // URLs and regex objects accumulate until iOS kills the app.
+                autoreleasepool {
+                    process(bytes: parts[index])
+                }
                 if stopped || isCancelled() { break }
             }
             carry = Data(parts[parts.count - 1])
         }
 
         if !stopped && !carry.isEmpty && !isCancelled() {
-            process(bytes: carry)
+            autoreleasepool {
+                process(bytes: carry)
+            }
         }
         if !isCancelled() {
             if total == 0 {
@@ -236,32 +243,73 @@ final class M3UParser {
             attrs = body
         }
 
-        let group = attribute(attrs, key: "group-title")
-        let logo = attribute(attrs, key: "tvg-logo")
+        // Parse all attributes in a single pass. The old code compiled a new
+        // NSRegularExpression for every attribute of every line, which was both
+        // slow and left a huge amount of autoreleased memory behind on large
+        // playlists.
+        let values = parseAttributes(attrs)
+        let group = values["group-title"] ?? ""
+        let logo = values["tvg-logo"] ?? ""
         if name.isEmpty {
-            name = attribute(attrs, key: "tvg-name")
+            name = values["tvg-name"] ?? ""
         }
         return (name, group, logo)
     }
 
-    static func attribute(_ attrs: String, key: String) -> String {
-        let pattern = "(?:^|\\s)" + NSRegularExpression.escapedPattern(for: key)
-            + "\\s*=\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s,]+))"
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
-            return ""
-        }
-        let source = attrs as NSString
-        guard let match = regex.firstMatch(in: attrs, options: [],
-                                           range: NSRange(location: 0, length: source.length)) else {
-            return ""
-        }
-        for index in 1..<match.numberOfRanges {
-            let range = match.range(at: index)
-            if range.location != NSNotFound {
-                return source.substring(with: range)
+    private static func parseAttributes(_ attrs: String) -> [String: String] {
+        var result: [String: String] = [:]
+        var index = attrs.startIndex
+
+        while index < attrs.endIndex {
+            while index < attrs.endIndex, attrs[index].isWhitespace {
+                index = attrs.index(after: index)
+            }
+            guard index < attrs.endIndex else { break }
+
+            let keyStart = index
+            while index < attrs.endIndex, attrs[index] != "=", !attrs[index].isWhitespace {
+                index = attrs.index(after: index)
+            }
+            let key = String(attrs[keyStart..<index]).lowercased()
+
+            while index < attrs.endIndex, attrs[index].isWhitespace {
+                index = attrs.index(after: index)
+            }
+            guard index < attrs.endIndex, attrs[index] == "=" else { continue }
+            index = attrs.index(after: index)
+
+            while index < attrs.endIndex, attrs[index].isWhitespace {
+                index = attrs.index(after: index)
+            }
+            guard index < attrs.endIndex else {
+                if !key.isEmpty { result[key] = "" }
+                break
+            }
+
+            let first = attrs[index]
+            if first == "\"" || first == "'" {
+                index = attrs.index(after: index)
+                let valueStart = index
+                while index < attrs.endIndex, attrs[index] != first {
+                    index = attrs.index(after: index)
+                }
+                if !key.isEmpty {
+                    result[key] = String(attrs[valueStart..<index])
+                }
+                if index < attrs.endIndex {
+                    index = attrs.index(after: index)
+                }
+            } else {
+                let valueStart = index
+                while index < attrs.endIndex, !attrs[index].isWhitespace, attrs[index] != "," {
+                    index = attrs.index(after: index)
+                }
+                if !key.isEmpty {
+                    result[key] = String(attrs[valueStart..<index])
+                }
             }
         }
-        return ""
+        return result
     }
 
     static func detectKind(url: URL, group: String) -> MediaKind {
