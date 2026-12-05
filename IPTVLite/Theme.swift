@@ -11,7 +11,7 @@ enum Theme {
     static let violet = UIColor(red: 0.580, green: 0.470, blue: 1.0, alpha: 1.0)
     static let text = UIColor(white: 0.96, alpha: 1.0)
     static let textSecondary = UIColor(red: 0.650, green: 0.690, blue: 0.760, alpha: 1.0)
-    static let textFaint = UIColor(red: 0.450, green: 0.490, blue: 0.560, alpha: 1.0)
+    static let textFaint = UIColor(red: 0.540, green: 0.580, blue: 0.650, alpha: 1.0)
     static let live = UIColor(red: 1.0, green: 0.320, blue: 0.380, alpha: 1.0)
     static let danger = UIColor(red: 1.0, green: 0.360, blue: 0.400, alpha: 1.0)
     static let success = UIColor(red: 0.320, green: 0.850, blue: 0.560, alpha: 1.0)

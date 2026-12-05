@@ -63,13 +63,14 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         kindControl.translatesAutoresizingMaskIntoConstraints = false
 
         searchBar.delegate = self
-        searchBar.placeholder = "Kanal, film veya dizi ara"
         searchBar.searchBarStyle = .minimal
         searchBar.barTintColor = Theme.panel
         searchBar.backgroundColor = Theme.panel
+        searchBar.isTranslucent = false
         searchBar.tintColor = Theme.accent
         searchBar.translatesAutoresizingMaskIntoConstraints = false
         searchBar.backgroundImage = UIImage()
+        styleSearchField()
 
         sidebar.translatesAutoresizingMaskIntoConstraints = false
         sidebar.backgroundColor = Theme.panel
@@ -133,6 +134,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
 
         playerPane.install(in: self)
         updateSidebarSelection()
+        _ = showCachedIfAvailable(kind: currentKind)
         requestLoad(kind: currentKind)
     }
 
@@ -199,12 +201,18 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         searchBar.text = ""
         searchBar.resignFirstResponder()
         loadToken = UUID()
+        isLoading = false
+        searchBar.isUserInteractionEnabled = true
+        setRefreshing(false)
         playerPane.stop()
         updateSidebarSelection()
 
         if let catalog = loaded[currentKind] {
             showLoading(false)
             apply(catalog: catalog, warning: nil)
+        } else if showCachedIfAvailable(kind: currentKind) {
+            showLoading(false)
+            requestLoad(kind: currentKind)
         } else {
             categories = []
             allItems = []
@@ -218,7 +226,6 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
 
     @objc private func refreshTapped() {
         guard !isLoading else { return }
-        loaded.removeValue(forKey: currentKind)
         requestLoad(kind: currentKind)
     }
 
@@ -226,9 +233,16 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         let token = UUID()
         loadToken = token
         isLoading = true
-        showLoading(true)
-        itemsTable.backgroundView = nil
-        searchBar.isUserInteractionEnabled = false
+
+        // Keep the already displayed (cached) catalog on screen while the
+        // refresh runs. The full-screen blocker is only used on first load.
+        let hasData = !allItems.isEmpty
+        showLoading(!hasData)
+        if !hasData {
+            itemsTable.backgroundView = nil
+        }
+        searchBar.isUserInteractionEnabled = hasData
+        setRefreshing(true)
 
         let account = self.account
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -242,15 +256,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
                                                    counts: [kind: catalog.items.count],
                                                    warning: catalog.warning))
                 } catch {
-                    if let cached = Store.shared.cachedCatalog(accountID: account.id, kind: kind),
-                       !cached.items.isEmpty {
-                        outcome = .success(LoadOutcome(
-                            catalogs: [kind: cached],
-                            counts: [kind: cached.items.count],
-                            warning: "Liste güncellenemedi; son kaydedilen liste gösteriliyor. (\(error.localizedDescription))"))
-                    } else {
-                        outcome = .failure(error)
-                    }
+                    outcome = .failure(error)
                 }
             } else {
                 do {
@@ -258,6 +264,11 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
                     var counts: [MediaKind: Int] = [:]
                     for mediaKind in MediaKind.allCases {
                         counts[mediaKind] = result.catalogs[mediaKind]?.items.count ?? 0
+                        if let catalog = result.catalogs[mediaKind] {
+                            Store.shared.saveCatalog(catalog,
+                                                     accountID: account.id,
+                                                     kind: mediaKind)
+                        }
                     }
                     outcome = .success(LoadOutcome(catalogs: result.catalogs,
                                                    counts: counts,
@@ -272,10 +283,11 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
                 self.isLoading = false
                 self.showLoading(false)
                 self.searchBar.isUserInteractionEnabled = true
+                self.setRefreshing(false)
 
                 switch outcome {
                 case .failure(let error):
-                    self.showLoadError(error.localizedDescription)
+                    self.handleLoadFailure(kind: kind, error: error)
                 case .success(let value):
                     for (mediaKind, catalog) in value.catalogs {
                         self.loaded[mediaKind] = catalog
@@ -284,11 +296,44 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
                     if let catalog = value.catalogs[kind] ?? self.loaded[kind] {
                         self.apply(catalog: catalog, warning: value.warning)
                     } else {
-                        self.showLoadError("Liste yüklenemedi.")
+                        self.handleLoadFailure(kind: kind,
+                                               error: APIError(message: "Liste yüklenemedi."))
                     }
                 }
             }
         }
+    }
+
+    /// On a failed update the previous catalog must stay usable. Only when
+    /// there is no cached catalog at all do we fall back to the error screen.
+    private func handleLoadFailure(kind: MediaKind, error: Error) {
+        guard kind == currentKind else { return }
+        guard let catalog = loaded[kind] ?? Store.shared.cachedCatalog(accountID: account.id,
+                                                                       kind: kind),
+              !catalog.items.isEmpty else {
+            showLoadError(error.localizedDescription)
+            return
+        }
+        loaded[kind] = catalog
+        apply(catalog: catalog,
+              warning: "Liste güncellenemedi; son kaydedilen liste gösteriliyor. (\(error.localizedDescription))")
+    }
+
+    private func setRefreshing(_ refreshing: Bool) {
+        let base = "\(account.mode.title) · \(account.displayHost)"
+        navigationItem.prompt = refreshing ? "\(base) · Güncelleniyor…" : base
+        navigationItem.rightBarButtonItem?.isEnabled = !refreshing
+    }
+
+    @discardableResult
+    private func showCachedIfAvailable(kind: MediaKind) -> Bool {
+        guard let cached = Store.shared.cachedCatalog(accountID: account.id, kind: kind),
+              !cached.items.isEmpty else { return false }
+        loaded[kind] = cached
+        if kind == currentKind {
+            apply(catalog: cached, warning: nil)
+        }
+        return true
     }
 
     private func updateAccountStats(counts: [MediaKind: Int]) {
@@ -332,7 +377,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             base = allItems.filter { $0.categoryID == id }
         }
 
-        let query = (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = currentQuery
         if query.isEmpty {
             filteredItems = base
         } else {
@@ -348,6 +393,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         updateSidebarSelection()
         itemsTable.reloadData()
         updateEmptyState(query: query)
+        updateSearchPlaceholder()
     }
 
     private func updateEmptyState(query: String) {
@@ -356,7 +402,9 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             let hint: String
             if !query.isEmpty {
                 title = "Sonuç bulunamadı"
-                hint = "Farklı bir arama deneyin."
+                hint = visibleCategories.isEmpty
+                    ? "Farklı bir arama deneyin."
+                    : "Soldaki kategori listesinden bir kategori seçebilirsiniz."
             } else if selection == .favorites {
                 title = "Bu hesapta favori yok"
                 hint = "Yayın listesindeki ☆ simgesine dokunarak favori ekleyin."
@@ -446,6 +494,28 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         ]
     }
 
+    private var currentQuery: String {
+        return (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Searching also narrows the category column, so a category can be found
+    /// by typing part of its name even in very long lists. The selected
+    /// category is always kept visible while its channels are being filtered.
+    private var visibleCategories: [Category] {
+        let query = currentQuery
+        guard !query.isEmpty else { return categories }
+        var result = categories.filter {
+            $0.name.range(of: query,
+                          options: [.caseInsensitive, .diacriticInsensitive]) != nil
+        }
+        if case .category(let id) = selection,
+           !result.contains(where: { $0.id == id }),
+           let selected = categories.first(where: { $0.id == id }) {
+            result.insert(selected, at: 0)
+        }
+        return result
+    }
+
     private func updateSidebarSelection() {
         guard let indexPath = indexPath(for: selection) else { return }
         sidebar.selectRow(at: indexPath, animated: false, scrollPosition: .none)
@@ -460,7 +530,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         case .continueWatching:
             return IndexPath(row: 2, section: 0)
         case .category(let id):
-            guard let index = categories.firstIndex(where: { $0.id == id }) else { return nil }
+            guard let index = visibleCategories.firstIndex(where: { $0.id == id }) else { return nil }
             return IndexPath(row: index, section: 1)
         }
     }
@@ -473,7 +543,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         if tableView === sidebar {
-            return section == 0 ? libraryRows.count : categories.count
+            return section == 0 ? libraryRows.count : visibleCategories.count
         }
         return filteredItems.count
     }
@@ -491,7 +561,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
                 let isSelected = row.0 == selection
                 cell.configure(title: row.1, count: nil, symbol: row.2, selected: isSelected)
             } else {
-                let category = categories[indexPath.row]
+                let category = visibleCategories[indexPath.row]
                 let isSelected = selection == .category(category.id)
                 cell.configure(title: category.name,
                                count: category.count,
@@ -516,7 +586,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             if indexPath.section == 0 {
                 selection = libraryRows[indexPath.row].0
             } else {
-                selection = .category(categories[indexPath.row].id)
+                selection = .category(visibleCategories[indexPath.row].id)
             }
             sidebar.deselectRow(at: indexPath, animated: false)
             updateSidebarSelection()
@@ -595,6 +665,56 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
 
     // MARK: - Search
 
+    /// The default minimal search bar keeps dark text on our dark panel on
+    /// iOS 12, which makes typed text unreadable. Style the inner text field
+    /// explicitly so text, placeholder and cursor stay visible.
+    private var searchTextField: UITextField? {
+        if #available(iOS 13.0, *) {
+            return searchBar.searchTextField
+        }
+        return searchBar.value(forKey: "searchField") as? UITextField
+    }
+
+    private func styleSearchField() {
+        guard let field = searchTextField else { return }
+
+        field.textColor = Theme.text
+        field.tintColor = Theme.accent
+        field.font = Theme.font(15)
+        field.keyboardAppearance = .dark
+        field.returnKeyType = .search
+        field.borderStyle = .none
+        field.background = nil
+        field.backgroundColor = Theme.field
+        field.layer.cornerRadius = 9
+        field.clipsToBounds = true
+        field.attributedPlaceholder = Theme.placeholder("Kanal, film veya dizi ara")
+        field.clearButtonMode = .whileEditing
+        if let glass = field.leftView as? UIImageView {
+            glass.tintColor = Theme.textFaint
+        }
+    }
+
+    private func updateSearchPlaceholder() {
+        guard let field = searchTextField else { return }
+        let text: String
+        if case .category(let id) = selection,
+           let category = categories.first(where: { $0.id == id }) {
+            text = "\(category.name) içinde ara"
+        } else {
+            text = "Kanal, film veya dizi ara"
+        }
+        field.attributedPlaceholder = Theme.placeholder(text)
+    }
+
+    func searchBarTextDidBeginEditing(_ searchBar: UISearchBar) {
+        searchBar.setShowsCancelButton(true, animated: true)
+    }
+
+    func searchBarTextDidEndEditing(_ searchBar: UISearchBar) {
+        searchBar.setShowsCancelButton(false, animated: true)
+    }
+
     func searchBar(_ searchBar: UISearchBar, textDidChange searchText: String) {
         searchWork?.cancel()
         let work = DispatchWorkItem { [weak self] in
@@ -613,6 +733,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
     func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
         searchBar.text = ""
         searchBar.resignFirstResponder()
+        searchWork?.cancel()
         reloadContent()
     }
 }
