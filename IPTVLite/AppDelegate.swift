@@ -20,6 +20,12 @@ final class AppDelegate: UIResponder, UIApplicationDelegate {
         NotificationCenter.default.post(name: .libraryChanged, object: nil)
     }
 
+    func applicationDidReceiveMemoryWarning(_ application: UIApplication) {
+        // Drop decoded thumbnails first; they are the largest reclaimable
+        // blocks on the old 1 GB iPad.
+        ImageLoader.shared.clear()
+    }
+
     private func styleAppearance() {
         let navigation = UINavigationBar.appearance()
         navigation.isTranslucent = false

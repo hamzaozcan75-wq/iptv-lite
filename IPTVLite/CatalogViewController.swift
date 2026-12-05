@@ -34,6 +34,10 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
     private var isLoading = false
     private var searchWork: DispatchWorkItem?
 
+    /// Opening an account or switching segment does not re-download a huge
+    /// playlist every time. The refresh button always forces an update.
+    private let autoRefreshInterval: TimeInterval = 10 * 60
+
     init(account: Account) {
         self.account = account
         super.init(nibName: nil, bundle: nil)
@@ -135,7 +139,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         playerPane.install(in: self)
         updateSidebarSelection()
         _ = showCachedIfAvailable(kind: currentKind)
-        requestLoad(kind: currentKind)
+        autoLoad(kind: currentKind)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -212,7 +216,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             apply(catalog: catalog, warning: nil)
         } else if showCachedIfAvailable(kind: currentKind) {
             showLoading(false)
-            requestLoad(kind: currentKind)
+            autoLoad(kind: currentKind)
         } else {
             categories = []
             allItems = []
@@ -220,13 +224,25 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             sidebar.reloadData()
             itemsTable.reloadData()
             itemsTable.backgroundView = nil
-            requestLoad(kind: currentKind)
+            autoLoad(kind: currentKind)
         }
     }
 
     @objc private func refreshTapped() {
         guard !isLoading else { return }
         requestLoad(kind: currentKind)
+    }
+
+    /// Uses the cached catalog when it is recent enough and only hits the
+    /// network otherwise. `refreshTapped` bypasses this and always updates.
+    private func autoLoad(kind: MediaKind) {
+        if Store.shared.catalogCacheIsFresh(accountID: account.id,
+                                            kind: kind,
+                                            maxAge: autoRefreshInterval) {
+            setRefreshing(false)
+            return
+        }
+        requestLoad(kind: kind)
     }
 
     private func requestLoad(kind: MediaKind) {
@@ -262,15 +278,22 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
                 do {
                     let result = try M3ULoader.load(account: account)
                     var counts: [MediaKind: Int] = [:]
+                    var selected: LoadedCatalog?
                     for mediaKind in MediaKind.allCases {
-                        counts[mediaKind] = result.catalogs[mediaKind]?.items.count ?? 0
-                        if let catalog = result.catalogs[mediaKind] {
-                            Store.shared.saveCatalog(catalog,
-                                                     accountID: account.id,
-                                                     kind: mediaKind)
+                        guard let catalog = result.catalogs[mediaKind] else { continue }
+                        counts[mediaKind] = catalog.items.count
+                        Store.shared.saveCatalog(catalog,
+                                                 accountID: account.id,
+                                                 kind: mediaKind)
+                        if mediaKind == kind {
+                            selected = catalog
                         }
                     }
-                    outcome = .success(LoadOutcome(catalogs: result.catalogs,
+                    // Only the catalog that is currently on screen is kept in
+                    // memory. The other kinds live in the disk cache and are
+                    // loaded back when the user switches segment.
+                    let catalogs = selected.map { [kind: $0] } ?? [:]
+                    outcome = .success(LoadOutcome(catalogs: catalogs,
                                                    counts: counts,
                                                    warning: result.warning))
                 } catch {
@@ -289,8 +312,10 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
                 case .failure(let error):
                     self.handleLoadFailure(kind: kind, error: error)
                 case .success(let value):
-                    for (mediaKind, catalog) in value.catalogs {
-                        self.loaded[mediaKind] = catalog
+                    if let catalog = value.catalogs[kind] {
+                        // Discard any catalog for the other two kinds so a
+                        // single screen never keeps every list in memory.
+                        self.loaded = [kind: catalog]
                     }
                     self.updateAccountStats(counts: value.counts)
                     if let catalog = value.catalogs[kind] ?? self.loaded[kind] {
@@ -314,7 +339,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             showLoadError(error.localizedDescription)
             return
         }
-        loaded[kind] = catalog
+        loaded = [kind: catalog]
         apply(catalog: catalog,
               warning: "Liste güncellenemedi; son kaydedilen liste gösteriliyor. (\(error.localizedDescription))")
     }
@@ -329,8 +354,8 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
     private func showCachedIfAvailable(kind: MediaKind) -> Bool {
         guard let cached = Store.shared.cachedCatalog(accountID: account.id, kind: kind),
               !cached.items.isEmpty else { return false }
-        loaded[kind] = cached
         if kind == currentKind {
+            loaded = [kind: cached]
             apply(catalog: cached, warning: nil)
         }
         return true

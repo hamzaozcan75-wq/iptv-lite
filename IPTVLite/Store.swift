@@ -166,14 +166,32 @@ final class Store {
     }
 
     func saveCatalog(_ catalog: LoadedCatalog, accountID: UUID, kind: MediaKind) {
-        guard let data = try? JSONEncoder().encode(catalog) else { return }
-        try? data.write(to: catalogCacheFile(accountID: accountID, kind: kind), options: .atomic)
+        autoreleasepool {
+            guard let data = try? JSONEncoder().encode(catalog) else { return }
+            try? data.write(to: catalogCacheFile(accountID: accountID, kind: kind),
+                            options: .atomic)
+        }
     }
 
     func cachedCatalog(accountID: UUID, kind: MediaKind) -> LoadedCatalog? {
         let url = catalogCacheFile(accountID: accountID, kind: kind)
-        guard let data = try? Data(contentsOf: url) else { return nil }
-        return try? JSONDecoder().decode(LoadedCatalog.self, from: data)
+        return autoreleasepool {
+            guard let data = try? Data(contentsOf: url, options: .mappedIfSafe) else {
+                return nil
+            }
+            return try? JSONDecoder().decode(LoadedCatalog.self, from: data)
+        }
+    }
+
+    func catalogCacheIsFresh(accountID: UUID,
+                             kind: MediaKind,
+                             maxAge: TimeInterval) -> Bool {
+        let url = catalogCacheFile(accountID: accountID, kind: kind)
+        guard let attributes = try? fileManager.attributesOfItem(atPath: url.path),
+              let modified = attributes[.modificationDate] as? Date else {
+            return false
+        }
+        return Date().timeIntervalSince(modified) < maxAge
     }
 
     func clearCache() {

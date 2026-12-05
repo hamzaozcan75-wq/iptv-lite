@@ -33,30 +33,41 @@ enum M3ULoader {
             }
         }
 
-        var parsed: [MediaItem] = []
+        // Distribute items into one array per kind while parsing. The old
+        // implementation built a 60k-item array and then made three filtered
+        // copies of it, which doubled peak memory on the 1 GB iPad.
+        var grouped: [MediaKind: [MediaItem]] = [
+            .live: [],
+            .movie: [],
+            .series: []
+        ]
         var parserWarning: String?
         M3UParser.parse(fileURL: cacheURL,
                         baseURL: baseURL,
                         account: account,
                         onBatch: { batch in
-                            parsed.append(contentsOf: batch)
+                            for item in batch {
+                                grouped[item.kind, default: []].append(item)
+                            }
                         },
                         isCancelled: { false },
                         completion: { _, warning in
                             parserWarning = warning
                         })
 
-        guard !parsed.isEmpty else {
+        guard grouped.values.contains(where: { !$0.isEmpty }) else {
             throw APIError(message: "Listede oynatılabilir yayın bulunamadı.")
         }
 
         var catalogs: [MediaKind: LoadedCatalog] = [:]
         for kind in MediaKind.allCases {
-            let items = parsed.filter { $0.kind == kind }
+            guard let items = grouped[kind], !items.isEmpty else { continue }
             let categories = makeCategories(items: items, kind: kind)
             catalogs[kind] = LoadedCatalog(items: items,
                                            categories: categories,
                                            warning: nil)
+            // Let the catalog keep the only reference to this array.
+            grouped[kind] = nil
         }
 
         let warning = [networkWarning, parserWarning].compactMap { $0 }.joined(separator: " ")
