@@ -7,9 +7,17 @@ Uygulama, Windows için hazırlanan **İp Tv Oynatıcısı** projesindeki kullan
 - Yayıncı: **Hamza Özcan**
 - İletişim: **hamzaozcan75@hotmail.com**
 - Paket kimliği: `com.hamzaozcan.iptvlite`
-- Sürüm: `1.0.0 (1)`
-- Cihaz: iPad (yalnızca iPad, `UIDeviceFamily = 2`)
-- Minimum işletim sistemi: iOS 12.0
+- Eski sürüm: `1.0.0 (1)`, iPad Air / iOS 12.0+ (yalnızca iPad)
+- Güncel sürüm: `1.1.0 (2)`, iPhone + iPad / iOS 18.0+
+
+## İki hedef
+
+Aynı kaynaklardan iki uygulama derlenir:
+
+- **IPTVLite** — 1. nesil iPad Air ve iOS 12 için mevcut sürüm. Hiçbir davranışı değiştirilmedi.
+- **IPTVLiteModern** — iOS 18 ve üzeri iPhone/iPad sürümü. 60.000 öğelik liste sınırı yoktur; sunucunun döndürdüğü tüm kanallar yüklenir. iPhone'da kategori sütunu, "Kategoriler" düğmesiyle açılan bir çekmeceye dönüşür.
+
+İki hedef de aynı paket kimliğini kullanır. Bu sayede aynı cihazda eski sürümün üzerine, hesaplar ve önbellek korunarak kurulabilir. iOS 12'li iPad modern sürümü çalıştıramaz; o cihazda eski IPA kullanılmaya devam eder.
 
 ## Özellikler
 
@@ -37,8 +45,10 @@ Bu proje macOS gerektirmeden GitHub Actions üzerinde derlenebilir. Windows'ta y
 2. Depoda **Actions** sekmesini açın.
 3. **Build unsigned IPA** iş akışını seçin.
 4. **Run workflow** düğmesine basın. Varsayılan Xcode sürümü **16.2**'dir.
-5. İş bitince **Artifacts** bölümünden `IPTVLite-unsigned-ipa` dosyasını indirin.
-6. ZIP'ten çıkan `IPTVLite-unsigned.ipa` dosyasını Sideloadly ile iPad'e kurun.
+5. İş bitince **Artifacts** bölümünden cihazınıza uygun dosyayı indirin:
+   - iOS 12'li iPad Air için `IPTVLite-unsigned-ipa`
+   - iOS 18+ iPhone/iPad için `IPTVLiteModern-unsigned-ipa`
+6. ZIP'ten çıkan IPA dosyasını Sideloadly ile cihaza kurun.
 
 > Apple, ücretsiz Apple ID ile imzalanan uygulamaların süresini 7 gün ile sınırlar. Ücretli geliştirici hesabıyla süre 1 yıldır. Uygulama App Store'a yüklenmek zorunda değildir.
 

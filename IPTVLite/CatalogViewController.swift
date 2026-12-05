@@ -23,6 +23,13 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
     private let loadingView = UIView()
     private let loadingSpinner = UIActivityIndicatorView(style: .whiteLarge)
     private let loadingLabel = makeLabel("Liste yükleniyor…", size: 13, color: Theme.textSecondary)
+    private lazy var refreshItem = UIBarButtonItem(barButtonSystemItem: .refresh,
+                                                   target: self,
+                                                   action: #selector(refreshTapped))
+    private lazy var categoriesItem = UIBarButtonItem(title: "Kategoriler",
+                                                      style: .plain,
+                                                      target: self,
+                                                      action: #selector(toggleSidebar))
 
     private var currentKind: MediaKind = .live
     private var selection: SidebarSelection = .all
@@ -66,9 +73,9 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         view.backgroundColor = Theme.background
         title = account.name
         navigationItem.prompt = "\(account.mode.title) · \(account.displayHost)"
-        navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .refresh,
-                                                            target: self,
-                                                            action: #selector(refreshTapped))
+        // Never replace the back button on iPhone; the category drawer lives
+        // on the right side next to refresh.
+        navigationItem.rightBarButtonItem = refreshItem
 
         kindControl.selectedSegmentIndex = 0
         kindControl.tintColor = Theme.accent
@@ -216,10 +223,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         NSLayoutConstraint.activate(compact ? compactContentConstraints : regularContentConstraints)
 
         if compact {
-            navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Kategoriler",
-                                                                style: .plain,
-                                                                target: self,
-                                                                action: #selector(toggleSidebar))
+            navigationItem.rightBarButtonItems = [refreshItem, categoriesItem]
             sidebar.layer.shadowColor = UIColor.black.cgColor
             sidebar.layer.shadowOpacity = 0.35
             sidebar.layer.shadowRadius = 10
@@ -228,7 +232,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             sidebarDim.isHidden = true
             sidebarOverlayVisible = false
         } else {
-            navigationItem.leftBarButtonItem = nil
+            navigationItem.rightBarButtonItems = [refreshItem]
             sidebar.layer.shadowOpacity = 0
             sidebarLeading.constant = 0
             sidebarDim.isHidden = true
@@ -468,7 +472,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
     private func setRefreshing(_ refreshing: Bool) {
         let base = "\(account.mode.title) · \(account.displayHost)"
         navigationItem.prompt = refreshing ? "\(base) · Güncelleniyor…" : base
-        navigationItem.rightBarButtonItem?.isEnabled = !refreshing
+        refreshItem.isEnabled = !refreshing
     }
 
     @discardableResult

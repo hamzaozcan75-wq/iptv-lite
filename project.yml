@@ -56,6 +56,9 @@ targets:
       - path: IPTVLite
         excludes:
           - Info.plist
+      - path: IPTVLiteModern
+        excludes:
+          - Info.plist
     settings:
       base:
         PRODUCT_NAME: IPTVLiteModern
