@@ -19,6 +19,8 @@ Aynı kaynaklardan iki uygulama derlenir:
 
 İki hedef de aynı paket kimliğini kullanır. Bu sayede aynı cihazda eski sürümün üzerine, hesaplar ve önbellek korunarak kurulabilir. iOS 12'li iPad modern sürümü çalıştıramaz; o cihazda eski IPA kullanılmaya devam eder.
 
+Kurulum adımları: iOS 12 için `KURULUM.md`, iOS 18+ iPhone/iPad için `KURULUM-GUNCEL-IOS.md`.
+
 ## Özellikler
 
 - M3U ve Xtream hesapları; ekleme, düzenleme, silme ve sıralama.

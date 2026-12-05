@@ -1,6 +1,8 @@
 # IPTV Lite — Türkçe Kurulum Rehberi (Windows + Sideloadly)
 
-Bu rehber, imzasız IPA dosyasını **1. nesil iPad Air (iPad4,1 / iPad4,2)** ve **iOS 12.0 – 12.5.7** için kurmayı anlatır.
+Bu rehber, imzasız IPA dosyasını **1. nesil iPad Air (iPad4,1 / iPad4,2)** ve **iOS 12.0 – 12.5.8** için kurmayı anlatır.
+
+> iOS 18 ve üzeri iPhone/iPad için hazırlanan sürüm ayrıdır: **`KURULUM-GUNCEL-IOS.md`** dosyasına bakın.
 
 ## Gerekenler
 
@@ -131,4 +133,4 @@ iOS 12 eski bir WebKit motoru kullanır. YouTube mobil veya desteklenmeyen taray
 - Minimum iOS: `12.0`
 - Mimari: `arm64`
 - Cihaz ailesi: yalnızca iPad
-- SHA-256: `a6a33533476f801e1ff3c5f1e884c0d465897ece88c82cf889732a583920125b`
+- SHA-256: `a8a50069257899bb94353a24273a70324dda3b1613ce6fce5568c27efbb5f2c3`
