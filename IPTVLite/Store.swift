@@ -60,7 +60,18 @@ final class Store {
 
     func updateAccount(_ account: Account) {
         guard let index = accounts.firstIndex(where: { $0.id == account.id }) else { return }
+        let previous = accounts[index]
         accounts[index] = account
+        // When connection details change, the old cached catalog belongs to
+        // another provider. Drop it so the next open fetches fresh data.
+        if previous.mode != account.mode ||
+            previous.m3uURL != account.m3uURL ||
+            previous.server != account.server ||
+            previous.username != account.username ||
+            previous.password != account.password {
+            removeCatalogCaches(accountID: account.id)
+            try? fileManager.removeItem(at: cacheFile(for: account))
+        }
         saveAccounts()
     }
 
