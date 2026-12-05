@@ -64,7 +64,7 @@ targets:
         CURRENT_PROJECT_VERSION: "2"
         INFOPLIST_FILE: IPTVLiteModern/Info.plist
         IPHONEOS_DEPLOYMENT_TARGET: "18.0"
-        TARGETED_DEVICE_FAMILY: "2"
+        TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "MODERN $(inherited)"
 
 schemes:

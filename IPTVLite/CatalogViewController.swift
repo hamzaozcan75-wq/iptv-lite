@@ -34,6 +34,15 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
     private var isLoading = false
     private var searchWork: DispatchWorkItem?
 
+    /// Compact-width (iPhone) support. On a phone the category column becomes
+    /// a slide-over drawer instead of taking a fixed 248pt slice of the width.
+    private var sidebarLeading: NSLayoutConstraint!
+    private var sidebarDim: UIView!
+    private var regularContentConstraints: [NSLayoutConstraint] = []
+    private var compactContentConstraints: [NSLayoutConstraint] = []
+    private var sidebarOverlayVisible = false
+    private var lastCompactLayout: Bool?
+
     /// Opening an account or switching segment does not re-download a huge
     /// playlist every time. The refresh button always forces an update.
     private let autoRefreshInterval: TimeInterval = 10 * 60
@@ -102,39 +111,67 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             self?.reloadContent()
         }
 
+        sidebarDim = UIView()
+        sidebarDim.translatesAutoresizingMaskIntoConstraints = false
+        sidebarDim.backgroundColor = UIColor(white: 0, alpha: 0.45)
+        sidebarDim.isHidden = true
+        sidebarDim.addGestureRecognizer(UITapGestureRecognizer(target: self,
+                                                               action: #selector(dimTapped)))
+
         view.addSubview(sidebar)
         view.addSubview(kindControl)
         view.addSubview(playerPane)
         view.addSubview(searchBar)
         view.addSubview(itemsTable)
+        view.addSubview(sidebarDim)
         setupLoading()
+
+        sidebarLeading = sidebar.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+
+        // On iPad the category column is a permanent sidebar. On compact
+        // widths (iPhone) it is hidden off-screen and the content uses the
+        // full width; the "Kategoriler" button slides it in over the content.
+        regularContentConstraints = [
+            kindControl.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 14),
+            playerPane.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
+            searchBar.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 6),
+            itemsTable.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor)
+        ]
+        compactContentConstraints = [
+            kindControl.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 14),
+            playerPane.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            searchBar.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 6),
+            itemsTable.leadingAnchor.constraint(equalTo: view.leadingAnchor)
+        ]
 
         NSLayoutConstraint.activate([
             sidebar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor),
-            sidebar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            sidebarLeading,
             sidebar.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
             sidebar.widthAnchor.constraint(equalToConstant: 248),
 
             kindControl.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
-            kindControl.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 14),
             kindControl.widthAnchor.constraint(equalToConstant: 270),
             kindControl.heightAnchor.constraint(equalToConstant: 30),
 
             playerPane.topAnchor.constraint(equalTo: kindControl.bottomAnchor, constant: 10),
-            playerPane.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             playerPane.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             playerPane.heightAnchor.constraint(equalTo: view.heightAnchor, multiplier: 0.36),
 
             searchBar.topAnchor.constraint(equalTo: playerPane.bottomAnchor),
-            searchBar.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 6),
             searchBar.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -6),
             searchBar.heightAnchor.constraint(equalToConstant: 44),
 
             itemsTable.topAnchor.constraint(equalTo: searchBar.bottomAnchor),
-            itemsTable.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor),
             itemsTable.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            itemsTable.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor)
+            itemsTable.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor),
+
+            sidebarDim.topAnchor.constraint(equalTo: view.topAnchor),
+            sidebarDim.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            sidebarDim.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            sidebarDim.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
+        NSLayoutConstraint.activate(regularContentConstraints)
 
         playerPane.install(in: self)
         updateSidebarSelection()
@@ -154,6 +191,90 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         if isMovingFromParent || navigationController?.isBeingDismissed == true {
             playerPane.stop()
         }
+    }
+
+    override func viewWillLayoutSubviews() {
+        super.viewWillLayoutSubviews()
+        updateCompactLayout()
+    }
+
+    override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+        super.traitCollectionDidChange(previousTraitCollection)
+        updateCompactLayout()
+    }
+
+    private var usesCompactLayout: Bool {
+        return traitCollection.horizontalSizeClass == .compact
+    }
+
+    private func updateCompactLayout() {
+        let compact = usesCompactLayout
+        guard compact != lastCompactLayout else { return }
+        lastCompactLayout = compact
+
+        NSLayoutConstraint.deactivate(compact ? regularContentConstraints : compactContentConstraints)
+        NSLayoutConstraint.activate(compact ? compactContentConstraints : regularContentConstraints)
+
+        if compact {
+            navigationItem.leftBarButtonItem = UIBarButtonItem(title: "Kategoriler",
+                                                                style: .plain,
+                                                                target: self,
+                                                                action: #selector(toggleSidebar))
+            sidebar.layer.shadowColor = UIColor.black.cgColor
+            sidebar.layer.shadowOpacity = 0.35
+            sidebar.layer.shadowRadius = 10
+            sidebar.layer.shadowOffset = CGSize(width: 2, height: 0)
+            sidebarLeading.constant = -248
+            sidebarDim.isHidden = true
+            sidebarOverlayVisible = false
+        } else {
+            navigationItem.leftBarButtonItem = nil
+            sidebar.layer.shadowOpacity = 0
+            sidebarLeading.constant = 0
+            sidebarDim.isHidden = true
+            sidebarOverlayVisible = false
+        }
+        view.setNeedsLayout()
+    }
+
+    @objc private func toggleSidebar() {
+        if sidebarOverlayVisible {
+            hideSidebarOverlay()
+        } else {
+            showSidebarOverlay()
+        }
+    }
+
+    private func showSidebarOverlay() {
+        guard lastCompactLayout == true else { return }
+        sidebarOverlayVisible = true
+        sidebarDim.isHidden = false
+        view.bringSubviewToFront(sidebarDim)
+        view.bringSubviewToFront(sidebar)
+        if let indexPath = indexPath(for: selection) {
+            sidebar.scrollToRow(at: indexPath, at: .middle, animated: false)
+        }
+        sidebarLeading.constant = 0
+        UIView.animate(withDuration: 0.22) {
+            self.view.layoutIfNeeded()
+        }
+    }
+
+    @objc private func dimTapped() {
+        hideSidebarOverlay()
+    }
+
+    private func hideSidebarOverlay() {
+        guard sidebarOverlayVisible else { return }
+        sidebarOverlayVisible = false
+        sidebarLeading.constant = -248
+        UIView.animate(withDuration: 0.22, animations: {
+            self.view.layoutIfNeeded()
+        }, completion: { _ in
+            if !self.sidebarOverlayVisible {
+                self.sidebarDim.isHidden = true
+            }
+        })
     }
 
     // MARK: - Layout
@@ -429,7 +550,9 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
                 title = "Sonuç bulunamadı"
                 hint = visibleCategories.isEmpty
                     ? "Farklı bir arama deneyin."
-                    : "Soldaki kategori listesinden bir kategori seçebilirsiniz."
+                    : (usesCompactLayout
+                        ? "Kategoriler düğmesinden bir kategori seçebilirsiniz."
+                        : "Soldaki kategori listesinden bir kategori seçebilirsiniz.")
             } else if selection == .favorites {
                 title = "Bu hesapta favori yok"
                 hint = "Yayın listesindeki ☆ simgesine dokunarak favori ekleyin."
@@ -616,6 +739,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             sidebar.deselectRow(at: indexPath, animated: false)
             updateSidebarSelection()
             reloadContent()
+            hideSidebarOverlay()
             return
         }
 
