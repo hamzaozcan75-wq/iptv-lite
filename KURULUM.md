@@ -80,7 +80,8 @@ Profil listede görünmüyorsa IPTV Lite'ı bir kez açıp kapatın ve menüyü 
 4. Hesap bilgilerini girip kaydedin.
 5. Hesabı açarak canlı TV, film ve dizileri görüntüleyin.
 6. **Kitaplık** sekmesi favoriler ve "Devam Et" listesi için kullanılır.
-7. **YouTube** sekmesi uygulama içi YouTube sayfasını açar.
+7. Favoriler ekranındaki **Listeler** düğmesiyle yeni bir liste oluşturabilir, listeleri yeniden adlandırabilir, silebilir ve favorileri listeler arasında taşıyabilirsiniz.
+8. **YouTube** sekmesi uygulama içi YouTube sayfasını açar.
 
 Hesap bilgileri uygulamaya gömülü değildir. Yalnızca sizin eklediğiniz hesaplar iPad'de saklanır.
 

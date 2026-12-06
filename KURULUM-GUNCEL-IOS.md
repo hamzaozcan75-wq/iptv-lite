@@ -79,7 +79,8 @@ Profil listede görünmüyorsa IPTV Lite'ı bir kez açıp kapatın ve menüyü 
 4. **iPad'de** kategori listesi sol sütunda sürekli görünür.
 5. **iPhone'da** kategori listesi sağ üstteki **Kategoriler** düğmesiyle açılan çekmecededir; bir kategori seçince çekmece kapanır.
 6. **Kitaplık** sekmesi favoriler ve "Devam Et" listesini gösterir.
-7. **YouTube** sekmesi uygulama içi YouTube sayfasını açar.
+7. Favoriler ekranındaki **Listeler** düğmesiyle yeni bir liste oluşturabilir, listeleri yeniden adlandırabilir, silebilir ve favorileri listeler arasında taşıyabilirsiniz.
+8. **YouTube** sekmesi uygulama içi YouTube sayfasını açar.
 
 ## 7 gün sonra yeniden imzalama
 
