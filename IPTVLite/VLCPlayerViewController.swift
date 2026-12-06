@@ -354,7 +354,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
             guard let self = self, !self.isClosing else { return }
             self.reconnectWorkItem = nil
             if !self.isLive {
-                let currentMs = Int(self.player.time?.intValue ?? 0)
+                let currentMs = Int(self.player.time.intValue)
                 if currentMs > 0 {
                     self.pendingResume = Double(currentMs) / 1000.0
                 }
@@ -435,7 +435,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
                URL(string: fallback) != nil {
                 usingFallback = true
                 if !isLive {
-                    let currentMs = Int(player.time?.intValue ?? 0)
+                    let currentMs = Int(player.time.intValue)
                     if currentMs > 0 {
                         pendingResume = Double(currentMs) / 1000.0
                     }
@@ -466,7 +466,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
         applyPendingResumeIfNeeded()
         guard !isScrubbing else { return }
         let durationMs = Int(player.media?.length.intValue ?? 0)
-        let currentMs = Int(player.time?.intValue ?? 0)
+        let currentMs = Int(player.time.intValue)
         if durationMs > 0 {
             let fraction = min(max(Float(currentMs) / Float(durationMs), 0), 1)
             slider.value = fraction
@@ -484,7 +484,7 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
 
     private func saveProgress(force: Bool = false) {
         guard !isLive else { return }
-        let currentMs = Int(player.time?.intValue ?? 0)
+        let currentMs = Int(player.time.intValue)
         let durationMs = Int(player.media?.length.intValue ?? 0)
         guard currentMs > 0 else { return }
         if force || Date().timeIntervalSince(lastProgressSave) > 5 {
@@ -497,11 +497,11 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
 
     // MARK: - VLCMediaPlayerDelegate
 
-    func mediaPlayerStateChanged(_ aNotification: Notification!) {
+    func mediaPlayerStateChanged(_ aNotification: Notification) {
         DispatchQueue.main.async { [weak self] in self?.updateState() }
     }
 
-    func mediaPlayerTimeChanged(_ aNotification: Notification!) {
+    func mediaPlayerTimeChanged(_ aNotification: Notification) {
         DispatchQueue.main.async { [weak self] in self?.updateTime() }
     }
 
@@ -606,10 +606,10 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
     }
 
     @objc private func showTracks() {
-        let audioNames = (player.audioTrackNames as? [Any]) ?? []
-        let audioIndexes = (player.audioTrackIndexes as? [Any]) ?? []
-        let subtitleNames = (player.videoSubTitlesNames as? [Any]) ?? []
-        let subtitleIndexes = (player.videoSubTitlesIndexes as? [Any]) ?? []
+        let audioNames = player.audioTrackNames
+        let audioIndexes = player.audioTrackIndexes
+        let subtitleNames = player.videoSubTitlesNames
+        let subtitleIndexes = player.videoSubTitlesIndexes
 
         let alert = UIAlertController(title: "Ses ve Altyazı",
                                       message: nil,
