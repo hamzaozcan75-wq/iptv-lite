@@ -22,6 +22,15 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     private let emptyTitle = makeLabel("", size: 16, weight: .semibold)
     private let emptyHint = makeLabel("", size: 12, color: Theme.textSecondary)
     private var items: [MediaItem] = []
+    private var selectedListID: UUID?
+    private lazy var listsItem = UIBarButtonItem(title: "Listeler",
+                                                 style: .plain,
+                                                 target: self,
+                                                 action: #selector(listsTapped))
+    private lazy var clearItem = UIBarButtonItem(title: "Temizle",
+                                                 style: .plain,
+                                                 target: self,
+                                                 action: #selector(clearTapped))
 
     init(mode: Mode) {
         self.mode = mode
@@ -36,10 +45,7 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         super.viewDidLoad()
         view.backgroundColor = Theme.background
         title = "Kitaplık"
-        navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Temizle",
-                                                            style: .plain,
-                                                            target: self,
-                                                            action: #selector(clearTapped))
+        navigationItem.rightBarButtonItem = clearItem
 
         segmented.selectedSegmentIndex = mode == .favorites ? 0 : 1
         segmented.tintColor = Theme.accent
@@ -137,24 +143,36 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     // MARK: - Data
 
     private func reloadData() {
-        let favoritesCount = Store.shared.favorites.count
+        // A deleted list must not keep filtering the table.
+        if let id = selectedListID,
+           !Store.shared.favoriteLists.contains(where: { $0.id == id }) {
+            selectedListID = nil
+        }
+
+        let totalFavorites = Store.shared.favorites.count
+        let visibleFavorites = Store.shared.favoriteCount(in: selectedListID)
         let continueCount = Store.shared.progress.count
+
         if #available(iOS 13.0, *) {
-            segmented.setTitle("Favoriler \(favoritesCount)", forSegmentAt: 0)
+            segmented.setTitle("Favoriler \(visibleFavorites)", forSegmentAt: 0)
             segmented.setTitle("Devam Et \(continueCount)", forSegmentAt: 1)
         } else {
-            segmented.setTitle("Favoriler (\(favoritesCount))", forSegmentAt: 0)
+            segmented.setTitle("Favoriler (\(visibleFavorites))", forSegmentAt: 0)
             segmented.setTitle("Devam Et (\(continueCount))", forSegmentAt: 1)
         }
 
         switch mode {
         case .favorites:
-            items = Store.shared.favorites
-                .sorted { $0.addedAt > $1.addedAt }
-                .map { $0.item }
-            summaryLabel.text = "Tüm hesaplardan \(favoritesCount) favori"
-            emptyTitle.text = "Henüz favori yok"
-            emptyHint.text = "Canlı kanal, film veya dizilerdeki ☆ simgesine dokunarak favori ekleyin."
+            items = Store.shared.favorites(in: selectedListID).map { $0.item }
+            if let list = Store.shared.favoriteList(id: selectedListID) {
+                summaryLabel.text = "\"\(list.name)\" · \(items.count) favori"
+                emptyTitle.text = "Bu listede favori yok"
+                emptyHint.text = "Başka bir liste seçin veya oynatıcıdaki ☆ simgesiyle bu listeye favori ekleyin."
+            } else {
+                summaryLabel.text = "Tüm listeler · \(totalFavorites) favori"
+                emptyTitle.text = "Henüz favori yok"
+                emptyHint.text = "Canlı kanal, film veya dizilerdeki ☆ simgesine dokunarak favori ekleyin."
+            }
         case .continueWatching:
             items = Store.shared.progress.values
                 .sorted { $0.updatedAt > $1.updatedAt }
@@ -164,10 +182,122 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
             emptyHint.text = "Bir film veya bölümü izlemeye başladığınızda burada görünür."
         }
 
+        updateNavButtons()
         emptyView.isHidden = !items.isEmpty
         table.isHidden = items.isEmpty
-        navigationItem.rightBarButtonItem?.isEnabled = !items.isEmpty
+        clearItem.isEnabled = !items.isEmpty
         table.reloadData()
+    }
+
+    private func updateNavButtons() {
+        navigationItem.leftBarButtonItem = mode == .favorites ? listsItem : nil
+        navigationItem.rightBarButtonItem = clearItem
+        listsItem.title = selectedListID == nil ? "Listeler" : "Liste"
+    }
+
+    private func selectList(_ id: UUID?) {
+        selectedListID = id
+        // New favorites added from the player or catalog go to the list that is
+        // currently being viewed. "Tümü" falls back to the default list.
+        Store.shared.setActiveFavoriteList(id)
+        reloadData()
+    }
+
+    @objc private func listsTapped() {
+        let sheet = UIAlertController(title: "Favori listesi",
+                                      message: "Görüntülenecek listeyi seçin.",
+                                      preferredStyle: .actionSheet)
+        if let popover = sheet.popoverPresentationController {
+            popover.barButtonItem = listsItem
+        }
+
+        let allTitle = selectedListID == nil ? "✓ Tüm listeler" : "Tüm listeler"
+        sheet.addAction(UIAlertAction(title: allTitle, style: .default) { [weak self] _ in
+            self?.selectList(nil)
+        })
+
+        for list in Store.shared.favoriteLists {
+            let count = Store.shared.favoriteCount(in: list.id)
+            let title = (list.id == selectedListID ? "✓ " : "") + "\(list.name) (\(count))"
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                self?.selectList(list.id)
+            })
+        }
+
+        sheet.addAction(UIAlertAction(title: "Yeni liste…", style: .default) { [weak self] _ in
+            self?.promptNewList()
+        })
+        sheet.addAction(UIAlertAction(title: "Listeleri yönet", style: .default) { [weak self] _ in
+            self?.manageLists()
+        })
+        sheet.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, handler: nil))
+        present(sheet, animated: true, completion: nil)
+    }
+
+    private func promptNewList() {
+        let alert = UIAlertController(title: "Yeni favori listesi",
+                                      message: "Listeye bir ad verin.",
+                                      preferredStyle: .alert)
+        alert.addTextField { field in
+            field.placeholder = "Örn. Filmler, Diziler, Aile"
+            field.autocapitalizationType = .sentences
+        }
+        alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, handler: nil))
+        alert.addAction(UIAlertAction(title: "Oluştur", style: .default) { [weak self, weak alert] _ in
+            guard let self = self, let name = alert?.textFields?.first?.text else { return }
+            if let list = Store.shared.createFavoriteList(named: name) {
+                self.selectList(list.id)
+            } else {
+                self.showAlert("Liste oluşturulamadı. Ad boş veya aynı adlı bir liste var.")
+            }
+        })
+        present(alert, animated: true, completion: nil)
+    }
+
+    private func manageLists() {
+        let controller = FavoriteListsViewController(selectedListID: selectedListID)
+        controller.onSelect = { [weak self] id in
+            self?.selectList(id)
+        }
+        if let navigation = navigationController {
+            navigation.pushViewController(controller, animated: true)
+        } else {
+            let navigation = UINavigationController(rootViewController: controller)
+            navigation.navigationBar.barTintColor = Theme.panel
+            navigation.navigationBar.tintColor = Theme.accent
+            navigation.navigationBar.titleTextAttributes = [.foregroundColor: Theme.text]
+            navigation.navigationBar.isTranslucent = false
+            present(navigation, animated: true, completion: nil)
+        }
+    }
+
+    private func presentMoveSheet(for item: MediaItem) {
+        let current = Store.shared.favoriteListID(for: item)
+        let targets = Store.shared.favoriteLists.filter { $0.id != current }
+        guard !targets.isEmpty else {
+            showAlert("Taşımak için önce yeni bir liste oluşturun.")
+            return
+        }
+
+        let sheet = UIAlertController(title: "Listeye taşı",
+                                      message: item.name,
+                                      preferredStyle: .actionSheet)
+        if let popover = sheet.popoverPresentationController {
+            popover.sourceView = view
+            popover.sourceRect = CGRect(x: view.bounds.midX,
+                                        y: view.bounds.midY,
+                                        width: 1,
+                                        height: 1)
+            popover.permittedArrowDirections = []
+        }
+        for list in targets {
+            sheet.addAction(UIAlertAction(title: list.name, style: .default) { [weak self] _ in
+                Store.shared.moveFavorite(item, to: list.id)
+                self?.reloadData()
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, handler: nil))
+        present(sheet, animated: true, completion: nil)
     }
 
     // MARK: - Table
@@ -203,11 +333,16 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
         switch mode {
         case .favorites:
             let remove = UIContextualAction(style: .destructive, title: "Çıkar") { _, _, done in
-                Store.shared.toggleFavorite(item)
+                Store.shared.removeFavorite(item)
                 self.reloadData()
                 done(true)
             }
-            return UISwipeActionsConfiguration(actions: [remove])
+            let move = UIContextualAction(style: .normal, title: "Taşı") { [weak self] _, _, done in
+                done(true)
+                self?.presentMoveSheet(for: item)
+            }
+            move.backgroundColor = Theme.accent
+            return UISwipeActionsConfiguration(actions: [remove, move])
         case .continueWatching:
             let finish = UIContextualAction(style: .normal, title: "Bitir") { _, _, done in
                 Store.shared.removeProgress(item)
@@ -269,17 +404,27 @@ final class LibraryViewController: UIViewController, UITableViewDataSource, UITa
     }
 
     @objc private func clearTapped() {
-        let title = mode == .favorites ? "Favorileri temizle" : "İzleme geçmişini temizle"
-        let message = mode == .favorites
-            ? "Tüm hesaplardaki favoriler silinsin mi?"
-            : "Tüm hesaplardaki yarım kalan izleme konumları silinsin mi?"
+        let title: String
+        let message: String
+        if mode == .continueWatching {
+            title = "İzleme geçmişini temizle"
+            message = "Tüm hesaplardaki yarım kalan izleme konumları silinsin mi?"
+        } else if let id = selectedListID,
+                  let list = Store.shared.favoriteList(id: id) {
+            title = "\"\(list.name)\" listesini temizle"
+            message = "Bu listedeki favoriler silinsin mi? Liste korunur."
+        } else {
+            title = "Favorileri temizle"
+            message = "Tüm hesaplardaki favoriler silinsin mi? Favori listeleri korunur."
+        }
+
         let alert = UIAlertController(title: title, message: message, preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, handler: nil))
         alert.addAction(UIAlertAction(title: "Temizle", style: .destructive) { _ in
-            if self.mode == .favorites {
-                Store.shared.clearFavorites()
-            } else {
+            if self.mode == .continueWatching {
                 Store.shared.clearProgress()
+            } else {
+                Store.shared.clearFavorites(in: self.selectedListID)
             }
             self.reloadData()
         })

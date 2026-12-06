@@ -28,11 +28,14 @@ final class Store {
     private let directory: URL
     private let accountsURL: URL
     private let favoritesURL: URL
+    private let favoriteListsURL: URL
     private let progressURL: URL
     private let cacheDirectory: URL
+    private let activeFavoriteListKey = "IPTVLite.activeFavoriteListID"
 
     private(set) var accounts: [Account] = []
     private(set) var favorites: [Favorite] = []
+    private(set) var favoriteLists: [FavoriteList] = []
     private(set) var progress: [String: WatchProgress] = [:]
 
     private init() {
@@ -45,6 +48,7 @@ final class Store {
         try? fileManager.createDirectory(at: cacheDirectory, withIntermediateDirectories: true, attributes: nil)
         accountsURL = directory.appendingPathComponent("accounts.json")
         favoritesURL = directory.appendingPathComponent("favorites.json")
+        favoriteListsURL = directory.appendingPathComponent("favorite-lists.json")
         progressURL = directory.appendingPathComponent("progress.json")
         load()
     }
@@ -99,33 +103,191 @@ final class Store {
         return accounts.first { $0.id == id }
     }
 
+    // MARK: - Favorite lists
+
+    /// The list new favorites are added to. Falls back to the first list if
+    /// the stored selection no longer exists.
+    var activeFavoriteListID: UUID {
+        if let raw = UserDefaults.standard.string(forKey: activeFavoriteListKey),
+           let id = UUID(uuidString: raw),
+           favoriteLists.contains(where: { $0.id == id }) {
+            return id
+        }
+        return defaultFavoriteListID
+    }
+
+    var defaultFavoriteListID: UUID {
+        if let first = favoriteLists.first { return first.id }
+        let list = FavoriteList(name: "Favoriler", sortIndex: 0)
+        favoriteLists = [list]
+        encode(favoriteLists, to: favoriteListsURL)
+        return list.id
+    }
+
+    func setActiveFavoriteList(_ id: UUID?) {
+        let target: UUID
+        if let id = id, favoriteLists.contains(where: { $0.id == id }) {
+            target = id
+        } else {
+            target = defaultFavoriteListID
+        }
+        UserDefaults.standard.set(target.uuidString, forKey: activeFavoriteListKey)
+    }
+
+    func favoriteList(id: UUID?) -> FavoriteList? {
+        guard let id = id else { return nil }
+        return favoriteLists.first { $0.id == id }
+    }
+
+    func favoriteCount(in listID: UUID?) -> Int {
+        guard let listID = listID else { return favorites.count }
+        return favorites.reduce(0) { $0 + ($1.listID == listID ? 1 : 0) }
+    }
+
+    @discardableResult
+    func createFavoriteList(named rawName: String) -> FavoriteList? {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        guard !favoriteLists.contains(where: {
+            $0.name.caseInsensitiveCompare(name) == .orderedSame
+        }) else { return nil }
+
+        let list = FavoriteList(name: name,
+                                createdAt: Date(),
+                                sortIndex: favoriteLists.count)
+        favoriteLists.append(list)
+        saveFavoriteLists()
+        return list
+    }
+
+    @discardableResult
+    func renameFavoriteList(id: UUID, to rawName: String) -> Bool {
+        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty,
+              let index = favoriteLists.firstIndex(where: { $0.id == id }) else {
+            return false
+        }
+        guard !favoriteLists.contains(where: {
+            $0.id != id && $0.name.caseInsensitiveCompare(name) == .orderedSame
+        }) else { return false }
+
+        favoriteLists[index].name = name
+        saveFavoriteLists()
+        return true
+    }
+
+    func deleteFavoriteList(id: UUID) {
+        guard favoriteLists.count > 1,
+              let index = favoriteLists.firstIndex(where: { $0.id == id }) else {
+            return
+        }
+        let wasActive = UserDefaults.standard.string(forKey: activeFavoriteListKey) == id.uuidString
+        favoriteLists.remove(at: index)
+        favorites.removeAll { $0.listID == id }
+        for position in favoriteLists.indices {
+            favoriteLists[position].sortIndex = position
+        }
+        if wasActive {
+            UserDefaults.standard.removeObject(forKey: activeFavoriteListKey)
+        }
+        saveFavoriteLists()
+        saveFavorites()
+    }
+
     // MARK: - Favorites
 
     func isFavorite(_ item: MediaItem) -> Bool {
         return favorites.contains { $0.item.key == item.key }
     }
 
+    func isFavorite(_ item: MediaItem, in listID: UUID) -> Bool {
+        return favorites.contains { $0.item.key == item.key && $0.listID == listID }
+    }
+
+    func favoriteListID(for item: MediaItem) -> UUID? {
+        return favorites.first { $0.item.key == item.key }?.listID
+    }
+
+    func addFavorite(_ item: MediaItem, to listID: UUID? = nil) {
+        let target = listID ?? activeFavoriteListID
+        guard favoriteLists.contains(where: { $0.id == target }) else { return }
+        if let index = favorites.firstIndex(where: { $0.item.key == item.key }) {
+            if favorites[index].listID != target {
+                favorites[index].listID = target
+                saveFavorites()
+            }
+            return
+        }
+        favorites.insert(Favorite(item: item, addedAt: Date(), listID: target), at: 0)
+        saveFavorites()
+    }
+
+    func moveFavorite(_ item: MediaItem, to listID: UUID) {
+        guard favoriteLists.contains(where: { $0.id == listID }),
+              let index = favorites.firstIndex(where: { $0.item.key == item.key }) else {
+            return
+        }
+        guard favorites[index].listID != listID else { return }
+        favorites[index].listID = listID
+        saveFavorites()
+    }
+
+    func removeFavorite(_ item: MediaItem) {
+        let previous = favorites.count
+        favorites.removeAll { $0.item.key == item.key }
+        if favorites.count != previous {
+            saveFavorites()
+        }
+    }
+
     @discardableResult
     func toggleFavorite(_ item: MediaItem) -> Bool {
-        if let index = favorites.firstIndex(where: { $0.item.key == item.key }) {
-            favorites.remove(at: index)
-            saveFavorites()
+        if favorites.contains(where: { $0.item.key == item.key }) {
+            removeFavorite(item)
             return false
         }
-        favorites.insert(Favorite(item: item, addedAt: Date()), at: 0)
-        saveFavorites()
+        addFavorite(item)
         return true
     }
 
-    func favorites(for kind: MediaKind) -> [MediaItem] {
-        return favorites
+    @discardableResult
+    func toggleFavorite(_ item: MediaItem, listID: UUID) -> Bool {
+        if let index = favorites.firstIndex(where: { $0.item.key == item.key }) {
+            if favorites[index].listID == listID {
+                favorites.remove(at: index)
+                saveFavorites()
+                return false
+            }
+            favorites[index].listID = listID
+            saveFavorites()
+            return true
+        }
+        addFavorite(item, to: listID)
+        return true
+    }
+
+    func favorites(in listID: UUID?) -> [Favorite] {
+        let filtered: [Favorite]
+        if let listID = listID {
+            filtered = favorites.filter { $0.listID == listID }
+        } else {
+            filtered = favorites
+        }
+        return filtered.sorted { $0.addedAt > $1.addedAt }
+    }
+
+    func favorites(for kind: MediaKind, listID: UUID? = nil) -> [MediaItem] {
+        return favorites(in: listID)
             .filter { $0.item.kind == kind }
-            .sorted { $0.addedAt > $1.addedAt }
             .map { $0.item }
     }
 
-    func clearFavorites() {
-        favorites.removeAll()
+    func clearFavorites(in listID: UUID? = nil) {
+        if let listID = listID {
+            favorites.removeAll { $0.listID == listID }
+        } else {
+            favorites.removeAll()
+        }
         saveFavorites()
     }
 
@@ -227,8 +389,31 @@ final class Store {
     private func load() {
         accounts = decode([Account].self, from: accountsURL) ?? []
         accounts.sort { $0.sortIndex < $1.sortIndex }
+
+        favoriteLists = decode([FavoriteList].self, from: favoriteListsURL) ?? []
+        if favoriteLists.isEmpty {
+            favoriteLists = [FavoriteList(name: "Favoriler", sortIndex: 0)]
+            encode(favoriteLists, to: favoriteListsURL)
+        }
+        favoriteLists.sort { $0.sortIndex < $1.sortIndex }
+        for index in favoriteLists.indices {
+            favoriteLists[index].sortIndex = index
+        }
+
         favorites = decode([Favorite].self, from: favoritesURL) ?? []
         favorites.sort { $0.addedAt > $1.addedAt }
+
+        // Migrate the old flat favorites file to the default list.
+        let defaultID = favoriteLists[0].id
+        var migrated = false
+        for index in favorites.indices where favorites[index].listID == nil {
+            favorites[index].listID = defaultID
+            migrated = true
+        }
+        if migrated {
+            encode(favorites, to: favoritesURL)
+        }
+
         let list = decode([WatchProgress].self, from: progressURL) ?? []
         var map: [String: WatchProgress] = [:]
         for entry in list { map[entry.item.key] = entry }
@@ -243,6 +428,14 @@ final class Store {
 
     private func saveFavorites() {
         encode(favorites, to: favoritesURL)
+        NotificationCenter.default.post(name: .libraryChanged, object: nil)
+    }
+
+    private func saveFavoriteLists() {
+        for index in favoriteLists.indices {
+            favoriteLists[index].sortIndex = index
+        }
+        encode(favoriteLists, to: favoriteListsURL)
         NotificationCenter.default.post(name: .libraryChanged, object: nil)
     }
 

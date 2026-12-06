@@ -7,14 +7,14 @@ Uygulama, Windows için hazırlanan **İp Tv Oynatıcısı** projesindeki kullan
 - Yayıncı: **Hamza Özcan**
 - İletişim: **hamzaozcan75@hotmail.com**
 - Paket kimliği: `com.hamzaozcan.iptvlite`
-- Eski sürüm: `1.0.0 (1)`, iPad Air / iOS 12.0+ (yalnızca iPad)
-- Güncel sürüm: `1.1.0 (2)`, iPhone + iPad / iOS 18.0+
+- Eski sürüm: `1.0.1 (2)`, iPad Air / iOS 12.0+ (yalnızca iPad)
+- Güncel sürüm: `1.1.1 (3)`, iPhone + iPad / iOS 18.0+
 
 ## İki hedef
 
 Aynı kaynaklardan iki uygulama derlenir:
 
-- **IPTVLite** — 1. nesil iPad Air ve iOS 12 için mevcut sürüm. Hiçbir davranışı değiştirilmedi.
+- **IPTVLite** — 1. nesil iPad Air ve iOS 12 için sürüm. 60.000 öğelik liste sınırı ve Jetsam'a karşı bellek korumaları korunur.
 - **IPTVLiteModern** — iOS 18 ve üzeri iPhone/iPad sürümü. 60.000 öğelik liste sınırı yoktur; sunucunun döndürdüğü tüm kanallar yüklenir. iPhone'da kategori sütunu, "Kategoriler" düğmesiyle açılan bir çekmeceye dönüşür.
 
 İki hedef de aynı paket kimliğini kullanır. Bu sayede aynı cihazda eski sürümün üzerine, hesaplar ve önbellek korunarak kurulabilir. iOS 12'li iPad modern sürümü çalıştıramaz; o cihazda eski IPA kullanılmaya devam eder.
@@ -26,13 +26,13 @@ Kurulum adımları: iOS 12 için `KURULUM.md`, iOS 18+ iPhone/iPad için `KURULU
 - M3U ve Xtream hesapları; ekleme, düzenleme, silme ve sıralama.
 - Canlı TV, film ve dizi listeleri.
 - Sunucudan gelen kategori adları ve sırası korunur. Kategoriler "Diğer kanallar" gibi bir adla değiştirilmez.
-- Tüm hesaplarda ortak favoriler ve "Devam Et" listesi.
+- Adlandırılabilir çoklu favori listeleri (oluşturma, yeniden adlandırma, silme, listeler arası taşıma) ve tüm hesaplarda ortak "Devam Et" listesi.
 - Film ve bölümlerde kaldığı yerden devam etme; canlı yayınlarda ilerleme kaydı tutulmaz.
 - AVPlayer üzerinden tam ekran oynatma, desteklendiği yerde PiP (resim içinde resim).
-- AVPlayer'ın çözemediği MKV, AVI, HEVC ve benzeri yayınlar için yerleşik **VLC motoru** ile otomatik yedek oynatıcı.
+- AVPlayer'ın çözemediği MKV, AVI, HEVC ve benzeri yayınlar için uygulamanın içine gömülü **MobileVLCKit 3.7.5** (libvlc 3.0.24 + FFmpeg 8.1) motoruyla otomatik yedek oynatıcı. Ayrıca VLC uygulaması kurmak gerekmez.
 - Canlı yayınlarda bağlantı koptuğunda artan bekleme süresiyle otomatik yeniden bağlanma.
-- Film ve bölümlerde sürüklenebilir arama çubuğu, ±10 saniye ileri/geri alma; VLC oynatıcıda da aynı kontroller.
-- Yayında gömülü ses ve altyazı parçalarını seçme (AVPlayer ve VLC).
+- Film ve bölümlerde sürüklenebilir arama çubuğu, ±10 saniye ileri/geri alma; dahili oynatıcıda da aynı kontroller.
+- Yayında gömülü ses ve altyazı parçalarını seçme (AVPlayer ve dahili oynatıcı).
 - YouTube sesinin sessiz anahtardan etkilenmemesi ve arka plandan dönüşte sesin devam etmesi.
 - Xtream dizilerinde sezon/bölüm listesi.
 - M3U listesi ve Xtream katalogları için yerel önbellek.
@@ -127,7 +127,8 @@ xcodebuild \
 │  ├─ XtreamAPI.swift              # Xtream player_api istemcisi
 │  ├─ CatalogViewController.swift  # Kategori kenar çubuğu, liste, oynatma
 │  ├─ EpisodesViewController.swift # Sezon/bölüm listesi
-│  ├─ LibraryViewController.swift  # Ortak favoriler ve Devam Et
+│  ├─ LibraryViewController.swift  # Favori listeleri ve Devam Et
+│  ├─ FavoriteListsViewController.swift # Favori listesi yönetimi
 │  ├─ AccountsViewController.swift # Hesap panosu
 │  ├─ AccountEditorViewController.swift
 │  ├─ PlayerPane.swift             # AVPlayer + satır içi arama çubuğu
@@ -150,9 +151,9 @@ xcodebuild \
 Uygulama iki oynatıcı kullanır:
 
 - **AVPlayer:** HLS (`.m3u8`), MP4, MOV, M4V gibi Apple'ın yerleşik olarak desteklediği yayınlarda birincil oynatıcıdır. PiP ve sistem oynatma kontrolleri burada çalışır.
-- **VLC (MobileVLCKit):** AVPlayer yayını açamazsa veya ses gelip görüntü gelmezse uygulama otomatik olarak VLC motoruna geçer. MKV, AVI, WMV, FLV, WebM, HEVC ve ilerlemeli MPEG-TS (`.ts`) yayınlar bu motorla oynatılır. VLC ekranında ses/altyazı seçimi, sürüklenebilir arama çubuğu, ±10 saniye atlama ve canlı yayınlarda otomatik yeniden bağlanma bulunur.
+- **Dahili oynatıcı (MobileVLCKit 3.7.5):** AVPlayer yayını açamazsa veya ses gelip görüntü gelmezse uygulama otomatik olarak uygulama içine gömülü libVLC motoruna geçer. MKV, AVI, WMV, FLV, WebM, HEVC ve ilerlemeli MPEG-TS (`.ts`) yayınlar bu motorla oynatılır. Dahili oynatıcıda ses/altyazı seçimi, sürüklenebilir arama çubuğu, ±10 saniye atlama ve canlı yayınlarda otomatik yeniden bağlanma bulunur. Harici VLC uygulamasına ihtiyaç yoktur.
 
-Xtream canlı yayın adresleri önce `.m3u8` olarak denenir; sağlayıcı HLS sunmuyorsa `.ts` adresine geri dönülür. `.ts` yayın AVPlayer'da açılmazsa VLC motoru devreye girer.
+Xtream canlı yayın adresleri önce `.m3u8` olarak denenir; sağlayıcı HLS sunmuyorsa `.ts` adresine geri dönülür. `.ts` yayın AVPlayer'da açılmazsa dahili libVLC motoru devreye girer.
 
 Xtream sağlayıcısının gönderdiği harici altyazı dosyaları bu API modelinde yer almaz. Yalnızca yayının içine gömülü ses/altyazı parçaları seçilebilir.
 
@@ -180,7 +181,7 @@ iOS 12 WebKit, YouTube'un güncel tarayıcı gereksinimlerini karşılamayabilir
 
 **Liste yüklenmiyor:** Adresin `http://` veya `https://` ile başladığını, sunucunun erişilebilir olduğunu ve hesabın yetkili olduğunu kontrol edin. Xtream hesaplarında kullanıcı adı/şifre hatalıysa uygulama giriş hatası gösterir.
 
-**Kanal açılmıyor:** Sağlayıcı yalnızca MPEG-TS sunuyor olabilir. AVPlayer bu biçimi desteklemez; VLC seçeneğini kullanın. HLS sunan bir sağlayıcı tercih edin.
+**Kanal açılmıyor:** Sağlayıcı yalnızca MPEG-TS sunuyor olabilir. AVPlayer bu biçimi desteklemez; uygulama otomatik olarak gömülü libVLC motoruna geçer. Yine açılmazsa "Dahili oynatıcıyla dene" seçeneğini kullanın. HLS sunan bir sağlayıcı tercih edin.
 
 **Kategoriler farklı görünüyor:** M3U listesinde `group-title` yoksa öğeler "Kategorisiz" altında toplanır. Uygulama mevcut kategori adlarını değiştirmez.
 

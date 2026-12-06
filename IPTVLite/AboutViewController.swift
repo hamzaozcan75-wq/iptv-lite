@@ -84,10 +84,10 @@ final class AboutViewController: UIViewController {
         stack.addArrangedSubview(contactButton)
 
         stack.addArrangedSubview(card(title: "BU SÜRÜMDE",
-                                      body: "• M3U ve Xtream hesapları\n• Canlı TV, film ve dizi listeleri\n• Sunucudan gelen kategori adları ve sırası\n• Tüm hesaplarda ortak favoriler\n• İzlemeye devam etme\n• Ses ve altyazı parçası seçimi\n• Tam ekran ve desteklendiği yerde PiP\n• Uygulama içinde YouTube sayfası"))
+                                      body: "• M3U ve Xtream hesapları\n• Canlı TV, film ve dizi listeleri\n• Sunucudan gelen kategori adları ve sırası\n• Adlandırılabilir çoklu favori listeleri\n• İzlemeye devam etme\n• Gömülü güncel video/ses çözücüleri\n• Ses ve altyazı parçası seçimi\n• Tam ekran ve desteklendiği yerde PiP\n• Uygulama içinde YouTube sayfası"))
 
         stack.addArrangedSubview(card(title: "CİHAZ UYUMLULUĞU",
-                                      body: "Bu sürüm iPad Air 1. nesil ve iOS 12.5.x için hazırlandı. Yayınlar Apple AVPlayer ile oynatılır. HLS (.m3u8) ve iPad'in desteklediği MP4 aileleri açılır. MKV, AVI, WMV, FLV ve ilerlemeli MPEG-TS gibi biçimler açılmayabilir. Desteklenmeyen yayınlarda VLC'ye aktarma seçeneği sunulur."))
+                                      body: "Bu sürüm iPad Air 1. nesil ve iOS 12.5.x için hazırlandı. Uyumlu yayınlar Apple AVPlayer ile oynatılır. HLS (.m3u8) ve iPad'in desteklediği MP4 aileleri doğrudan açılır. MKV, AVI, WMV, FLV, HEVC ve ilerlemeli MPEG-TS gibi biçimler için uygulamanın içine gömülü güncel libVLC/FFmpeg motoru otomatik devreye girer; ayrıca VLC uygulaması kurmak gerekmez."))
 
         stack.addArrangedSubview(card(title: "YOUTUBE",
                                       body: "YouTube sekmesi, uygulamanın içinde m.youtube.com sayfasını WebKit ile açar. Oturum, arama, abonelikler ve oynatma listeleri YouTube üzerinden yönetilir. YouTube'un iOS 12 tarayıcı desteğini sonlandırması hâlinde sayfa veya video oynatma çalışmayabilir; bu durum uygulama güncellemesiyle değil YouTube tarafındaki değişiklikle ilgilidir."))
@@ -174,12 +174,14 @@ final class AboutViewController: UIViewController {
 
         Proje dosyaları XcodeGen ile üretilir (MIT lisansı, https://github.com/yonaskolb/XcodeGen). Derleme isteğe bağlı olarak GitHub Actions üzerinde yapılabilir (https://github.com/features/actions).
 
-        Uygulama içinde libVLC, FFmpeg veya harici bir video motoru bulunmaz. Oynatma Apple AVPlayer üzerinden yapılır. YouTube sayfası WebKit üzerinde yüklenir; YouTube içeriği Google/YouTube koşullarına tabidir.
+        Uygulama, AVPlayer'ın çözemediği yayınlar için MobileVLCKit 3.7.5 (libVLC 3.0.24 ve FFmpeg 8.1) motorunu içerir. MobileVLCKit ve libVLC, VideoLAN tarafından LGPL v2.1 altında sunulur; kaynak kodu https://code.videolan.org/videolan/VLCKit adresindedir. FFmpeg, LGPL/GPL koşullarına tabidir; ayrıntılar https://ffmpeg.org/legal.html adresindedir. YouTube sayfası WebKit üzerinde yüklenir; YouTube içeriği Google/YouTube koşullarına tabidir.
 
         Kaynaklar:
         Apple: https://developer.apple.com/
         AVFoundation: https://developer.apple.com/av-foundation/
         WebKit: https://developer.apple.com/documentation/webkit
+        VLCKit: https://code.videolan.org/videolan/VLCKit
+        FFmpeg: https://ffmpeg.org/
         YouTube: https://www.youtube.com/
         """
     }

@@ -122,5 +122,5 @@ page. Use the Safari button in the YouTube page as a fallback.
 
 - Xtream live `.ts` URLs are converted to `.m3u8` with a `.ts` fallback.
 - Progressive MPEG-TS and some MKV/AVI files are not supported by AVPlayer.
-- If VLC is installed on the iPad, the player offers a **"VLC'de aç"** (Open in VLC) option
-  for unsupported formats.
+- The current libVLC/FFmpeg decoders are bundled inside the app, so a separate VLC app is
+  not required. Use the **"Dahili oynatıcıyla dene"** (Try built-in player) option if needed.

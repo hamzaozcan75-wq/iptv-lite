@@ -169,6 +169,33 @@ struct MediaItem: Codable, Equatable {
 struct Favorite: Codable, Equatable {
     var item: MediaItem
     var addedAt: Date
+    /// The named list this favorite belongs to. Older versions stored a single
+    /// flat favorites file without this key; decoding treats it as nil and the
+    /// store migrates those entries to the default list.
+    var listID: UUID?
+
+    init(item: MediaItem, addedAt: Date, listID: UUID? = nil) {
+        self.item = item
+        self.addedAt = addedAt
+        self.listID = listID
+    }
+}
+
+struct FavoriteList: Codable, Equatable {
+    var id: UUID
+    var name: String
+    var createdAt: Date
+    var sortIndex: Int
+
+    init(id: UUID = UUID(),
+         name: String,
+         createdAt: Date = Date(),
+         sortIndex: Int = 0) {
+        self.id = id
+        self.name = name
+        self.createdAt = createdAt
+        self.sortIndex = sortIndex
+    }
 }
 
 struct WatchProgress: Codable, Equatable {

@@ -331,7 +331,11 @@ final class PlayerPane: UIView {
         lastLiveTime = -1
         lastLiveTick = Date()
 
-        let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        // Precise duration parsing is only needed for VOD seeking/progress. On
+        // live HLS it forces extra playlist parsing on the old iPad for no gain.
+        let asset = AVURLAsset(url: url, options: [
+            AVURLAssetPreferPreciseDurationAndTimingKey: item.kind != .live
+        ])
         let playerItem = AVPlayerItem(asset: asset)
         playerItem.preferredForwardBufferDuration = item.kind == .live ? 2.0 : 4.0
         player.replaceCurrentItem(with: playerItem)
@@ -703,9 +707,9 @@ final class PlayerPane: UIView {
 
         if audio == nil && subtitles == nil {
             let alert = UIAlertController(title: "Ses / Altyazı",
-                                          message: "AVPlayer bu yayında seçilebilir ses veya altyazı parçası bulamadı. VLC motoru daha fazla parçayı destekler.",
+                                          message: "AVPlayer bu yayında seçilebilir ses veya altyazı parçası bulamadı. Uygulamadaki dahili oynatıcı daha fazla parçayı destekler.",
                                           preferredStyle: .alert)
-            alert.addAction(UIAlertAction(title: "VLC ile aç", style: .default) { [weak self] _ in
+            alert.addAction(UIAlertAction(title: "Dahili oynatıcıyla aç", style: .default) { [weak self] _ in
                 guard let self = self, let item = self.currentItem else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     self.presentVLC(item: item, resume: self.currentResume)
@@ -742,7 +746,7 @@ final class PlayerPane: UIView {
         player.pause()
         statusObservation?.invalidate()
         spinner.stopAnimating()
-        statusLabel.text = "VLC motoruyla oynatılıyor…"
+        statusLabel.text = "Dahili oynatıcıyla oynatılıyor…"
 
         let controller = VLCPlayerViewController(item: item, startSeconds: resume)
         controller.modalPresentationStyle = .fullScreen
@@ -763,24 +767,14 @@ final class PlayerPane: UIView {
         let alert = UIAlertController(title: "Oynatma hatası", message: message, preferredStyle: .alert)
 
         if let item = item {
-            alert.addAction(UIAlertAction(title: "VLC ile aç", style: .default) { [weak self] _ in
+            // The decoders ship inside the app, so the bundled libVLC engine is
+            // enough. A separate VLC app install is no longer required.
+            alert.addAction(UIAlertAction(title: "Dahili oynatıcıyla dene", style: .default) { [weak self] _ in
                 guard let self = self else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
                     self.presentVLC(item: item, resume: self.currentResume)
                 }
             })
-        }
-
-        if let item = item,
-           let url = item.playURL,
-           let vlcScheme = URL(string: "vlc-x-callback://"),
-           UIApplication.shared.canOpenURL(vlcScheme) {
-            let encoded = url.absoluteString.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
-            if let vlcURL = URL(string: "vlc-x-callback://x-callback-url/stream?url=\(encoded)") {
-                alert.addAction(UIAlertAction(title: "Harici VLC'de aç", style: .default) { _ in
-                    UIApplication.shared.open(vlcURL, options: [:], completionHandler: nil)
-                })
-            }
         }
 
         alert.addAction(UIAlertAction(title: "Tamam", style: .cancel, handler: nil))

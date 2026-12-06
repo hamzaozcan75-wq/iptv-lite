@@ -123,13 +123,13 @@ iOS 12 eski bir WebKit motoru kullanır. YouTube mobil veya desteklenmeyen taray
 
 - Xtream canlı `.ts` adresleri `.m3u8` biçimine dönüştürülür; gerekirse `.ts` yedeği kullanılır.
 - Aşamalı MPEG-TS ve bazı MKV/AVI dosyaları AVPlayer tarafından desteklenmez.
-- iPad'de VLC kuruluysa desteklenmeyen biçimler için **"VLC'de aç"** seçeneğini kullanabilirsiniz.
+- Uygulamanın içinde güncel libVLC/FFmpeg çözücüleri gömülüdür; ayrıca VLC uygulaması kurmanız gerekmez. Gerekirse oynatıcıdaki **"Dahili oynatıcıyla dene"** seçeneğini kullanın.
 
 ## Kurulu sürüm bilgileri
 
 - Dosya: `D:\Iptv\dist\IPTVLite-unsigned.ipa`
 - Paket kimliği: `com.hamzaozcan.iptvlite`
-- Sürüm: `1.0.0 (1)`
+- Sürüm: `1.0.1 (2)`
 - Minimum iOS: `12.0`
 - Mimari: `arm64`
 - Cihaz ailesi: yalnızca iPad

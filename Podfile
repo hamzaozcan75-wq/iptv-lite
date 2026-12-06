@@ -3,14 +3,15 @@ use_frameworks!
 inhibit_all_warnings!
 
 target 'IPTVLite' do
-  # libVLC adds support for MKV, AVI, HEVC, MPEG-TS and other codecs that
-  # AVPlayer cannot decode on iOS 12.
-  pod 'MobileVLCKit', '3.3.17'
+  # libVLC 3.0.24 + FFmpeg 8.1: current video/audio decoders bundled inside the
+  # app, so no separate VLC app is needed. The 3.7.5 framework still ships an
+  # iOS 9.0 slice, therefore it keeps working on the iOS 12 iPad Air.
+  pod 'MobileVLCKit', '3.7.5'
 end
 
 # Current-iOS build of the same app. Same sources, modern deployment target.
 target 'IPTVLiteModern' do
-  pod 'MobileVLCKit', '3.3.17'
+  pod 'MobileVLCKit', '3.7.5'
 end
 
 post_install do |installer|
