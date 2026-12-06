@@ -43,6 +43,16 @@ final class PlayerPane: UIView {
     private var vlcPresented = false
     private weak var host: UIViewController?
 
+    #if MODERN
+    private enum PlaybackRoute {
+        case avPlayer
+        case bundled
+    }
+
+    // Startup watchdog for VOD streams that never reach playback.
+    private var vodStartWorkItem: DispatchWorkItem?
+    #endif
+
     var onFavoriteChanged: (() -> Void)?
 
     override init(frame: CGRect) {
@@ -303,6 +313,11 @@ final class PlayerPane: UIView {
         reconnectWorkItem?.cancel()
         reconnectWorkItem = nil
 
+        #if MODERN
+        vodStartWorkItem?.cancel()
+        vodStartWorkItem = nil
+        #endif
+
         currentItem = item
         currentURL = url
         currentResume = resume
@@ -317,8 +332,59 @@ final class PlayerPane: UIView {
         spinner.startAnimating()
         updateFavoriteButtons()
         updateSeekBarVisibility()
+
+        #if MODERN
+        if route(for: item) == .bundled {
+            startBundled(item: item, url: url, resume: resume)
+            return
+        }
+        #endif
+
         start(url: url, item: item, resume: resume, isFallback: false)
     }
+
+    #if MODERN
+    /// Current-iOS playback router. AVPlayer stays the first choice for the
+    /// containers it supports (HLS, MP4, MOV). Known AVPlayer-incompatible
+    /// containers go straight to the bundled libVLC engine instead of waiting
+    /// for a failed AVPlayer attempt, which keeps startup fast and avoids
+    /// audio-only playback on older devices.
+    private func route(for item: MediaItem) -> PlaybackRoute {
+        guard let url = item.playURL else { return .avPlayer }
+        return route(forURL: url)
+    }
+
+    private func route(forURL url: URL) -> PlaybackRoute {
+        switch url.pathExtension.lowercased() {
+        case "mkv", "avi", "wmv", "flv", "webm", "ts", "m2ts", "mts",
+             "mpg", "mpeg", "vob", "ogv", "rm", "rmvb", "divx", "asf", "f4v":
+            return .bundled
+        default:
+            return .avPlayer
+        }
+    }
+
+    private func startBundled(item: MediaItem, url: URL, resume: Double) {
+        spinner.stopAnimating()
+        statusLabel.text = "Dahili oynatıcıyla açılıyor…"
+        // Keep exactly one engine alive: release the AVPlayer item before the
+        // libVLC view controller starts its own media pipeline.
+        player.pause()
+        player.replaceCurrentItem(with: nil)
+        if !presentVLC(item: item, resume: resume) {
+            statusLabel.text = ""
+            spinner.startAnimating()
+            start(url: url, item: item, resume: resume, isFallback: false)
+        }
+    }
+
+    private func resumePosition(for item: MediaItem) -> Double {
+        guard item.kind != .live else { return 0 }
+        let seconds = player.currentTime().seconds
+        if seconds.isFinite, seconds > 1 { return seconds }
+        return currentResume
+    }
+    #endif
 
     private func start(url: URL, item: MediaItem, resume: Double, isFallback: Bool) {
         statusObservation?.invalidate()
@@ -356,6 +422,10 @@ final class PlayerPane: UIView {
                     }
                     self.player.play()
                     self.scheduleVideoCheck(item: item, playerItem: playerItem)
+                    #if MODERN
+                    self.vodStartWorkItem?.cancel()
+                    self.vodStartWorkItem = nil
+                    #endif
                 case .failed:
                     self.spinner.stopAnimating()
                     self.handleFailure(item: item, error: observed.error, usedFallback: isFallback)
@@ -366,6 +436,10 @@ final class PlayerPane: UIView {
         }
 
         player.play()
+
+        #if MODERN
+        scheduleVODStartCheck(item: item)
+        #endif
     }
 
     /// AVPlayer keeps playing audio for streams whose video codec it cannot
@@ -411,6 +485,21 @@ final class PlayerPane: UIView {
            let fallback = item.fallbackURL, fallback != item.url,
            let url = URL(string: fallback) {
             fallbackTried = true
+
+            #if MODERN
+            // If the provider's backup address is a raw TS/MKV-style stream,
+            // hand it directly to libVLC instead of trying AVPlayer again.
+            if route(forURL: url) == .bundled {
+                var fallbackItem = item
+                fallbackItem.url = fallback
+                fallbackItem.fallbackURL = nil
+                if presentVLC(item: fallbackItem,
+                              resume: resumePosition(for: item)) {
+                    return
+                }
+            }
+            #endif
+
             statusLabel.text = "Alternatif adres deneniyor…"
             spinner.startAnimating()
             start(url: url, item: item, resume: 0, isFallback: true)
@@ -458,6 +547,10 @@ final class PlayerPane: UIView {
         currentResume = 0
         lastLiveTime = -1
         lastLiveTick = Date()
+        #if MODERN
+        vodStartWorkItem?.cancel()
+        vodStartWorkItem = nil
+        #endif
         titleLabel.text = ""
         subtitleLabel.text = ""
         emptyLabel.isHidden = false
@@ -507,6 +600,32 @@ final class PlayerPane: UIView {
                                       duration: duration.isFinite ? duration : 0)
         }
     }
+
+    #if MODERN
+    /// Modern iOS: if a VOD stream has still not started after the grace
+    /// period, hand it to the bundled engine instead of leaving the user on
+    /// a silent black screen. Reaching `.readyToPlay` cancels this check.
+    private func scheduleVODStartCheck(item: MediaItem) {
+        vodStartWorkItem?.cancel()
+        vodStartWorkItem = nil
+        guard item.kind != .live else { return }
+
+        let work = DispatchWorkItem { [weak self] in
+            guard let self = self,
+                  self.currentItem?.key == item.key,
+                  !self.vlcPresented else { return }
+            // Only a stream that never started is handed off. A user pause
+            // (`.paused`) or normal playback (`.playing`) must be left alone.
+            guard self.player.timeControlStatus == .waitingToPlayAtSpecifiedRate else { return }
+            let seconds = self.player.currentTime().seconds
+            guard !(seconds.isFinite && seconds > 1) else { return }
+            self.presentVLC(item: item,
+                            resume: self.resumePosition(for: item))
+        }
+        vodStartWorkItem = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20, execute: work)
+    }
+    #endif
 
     /// AVPlayer does not always post a stall notification when a live stream
     /// silently freezes. If the playback clock does not move for 12 seconds
@@ -739,14 +858,29 @@ final class PlayerPane: UIView {
 
     // MARK: - VLC fallback
 
-    func presentVLC(item: MediaItem, resume: Double) {
-        guard !vlcPresented, let host = host, host.presentedViewController == nil else { return }
+    @discardableResult
+    func presentVLC(item: MediaItem, resume: Double) -> Bool {
+        guard !vlcPresented, let host = host, host.presentedViewController == nil else {
+            return false
+        }
         vlcPresented = true
         saveProgress(force: true)
         player.pause()
         statusObservation?.invalidate()
         spinner.stopAnimating()
         statusLabel.text = "Dahili oynatıcıyla oynatılıyor…"
+
+        #if MODERN
+        // Only one engine may hold a pipeline. Releasing the AVPlayer item
+        // before libVLC starts keeps memory and audio output under control.
+        videoCheckWorkItem?.cancel()
+        videoCheckWorkItem = nil
+        reconnectWorkItem?.cancel()
+        reconnectWorkItem = nil
+        player.replaceCurrentItem(with: nil)
+        vodStartWorkItem?.cancel()
+        vodStartWorkItem = nil
+        #endif
 
         let controller = VLCPlayerViewController(item: item, startSeconds: resume)
         controller.modalPresentationStyle = .fullScreen
@@ -758,6 +892,7 @@ final class PlayerPane: UIView {
             }
         }
         host.present(controller, animated: true, completion: nil)
+        return true
     }
 
     // MARK: - Errors

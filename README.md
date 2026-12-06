@@ -8,7 +8,7 @@ Uygulama, Windows için hazırlanan **İp Tv Oynatıcısı** projesindeki kullan
 - İletişim: **hamzaozcan75@hotmail.com**
 - Paket kimliği: `com.hamzaozcan.iptvlite`
 - Eski sürüm: `1.0.1 (2)`, iPad Air / iOS 12.0+ (yalnızca iPad)
-- Güncel sürüm: `1.1.1 (3)`, iPhone + iPad / iOS 18.0+
+- Güncel sürüm: `1.1.2 (4)`, iPhone + iPad / iOS 18.0+
 
 ## İki hedef
 
@@ -29,13 +29,14 @@ Kurulum adımları: iOS 12 için `KURULUM.md`, iOS 18+ iPhone/iPad için `KURULU
 - Adlandırılabilir çoklu favori listeleri (oluşturma, yeniden adlandırma, silme, listeler arası taşıma) ve tüm hesaplarda ortak "Devam Et" listesi.
 - Film ve bölümlerde kaldığı yerden devam etme; canlı yayınlarda ilerleme kaydı tutulmaz.
 - AVPlayer üzerinden tam ekran oynatma, desteklendiği yerde PiP (resim içinde resim).
+- Güncel sürümde oynatma yönlendirmesi: AVPlayer destekli yayınlar (HLS/MP4) doğrudan AVPlayer ile, MKV/AVI/TS gibi kapsayıcılar beklemeden gömülü motora açılır; başlatılamayan yayınlar otomatik olarak yedek motora devredilir.
 - AVPlayer'ın çözemediği MKV, AVI, HEVC ve benzeri yayınlar için uygulamanın içine gömülü **MobileVLCKit 3.7.5** (libvlc 3.0.24 + FFmpeg 8.1) motoruyla otomatik yedek oynatıcı. Ayrıca VLC uygulaması kurmak gerekmez.
 - Canlı yayınlarda bağlantı koptuğunda artan bekleme süresiyle otomatik yeniden bağlanma.
 - Film ve bölümlerde sürüklenebilir arama çubuğu, ±10 saniye ileri/geri alma; dahili oynatıcıda da aynı kontroller.
 - Yayında gömülü ses ve altyazı parçalarını seçme (AVPlayer ve dahili oynatıcı).
 - YouTube sesinin sessiz anahtardan etkilenmemesi ve arka plandan dönüşte sesin devam etmesi.
 - Xtream dizilerinde sezon/bölüm listesi.
-- M3U listesi ve Xtream katalogları için yerel önbellek.
+- M3U listesi ve Xtream katalogları için yerel önbellek. Güncel sürümde liste açılışta önbellekten anında gösterilir; ağ isteği yalnızca **Güncelle** ile yapılır ve başarılı güncellemenin zamanı kategori başlığındaki **Son güncelleme** satırında görünür.
 - Uygulama içinde YouTube sekmesi (WKWebView), son sayfayı hatırlama, geri/ileri/ana sayfa/yenileme ve Safari'de açma.
 - Hesaplar ekranında gömülü "Hakkında", kullanım sözleşmesi ve bileşen bilgileri.
 

@@ -367,6 +367,25 @@ final class Store {
         return Date().timeIntervalSince(modified) < maxAge
     }
 
+    func catalogCacheExists(accountID: UUID, kind: MediaKind) -> Bool {
+        let url = catalogCacheFile(accountID: accountID, kind: kind)
+        return fileManager.fileExists(atPath: url.path)
+    }
+
+    /// Modification date of the cached catalog. This is the last time the list
+    /// was replaced by a successful load; failed refreshes never touch it.
+    func catalogCacheDate(accountID: UUID, kind: MediaKind) -> Date? {
+        let url = catalogCacheFile(accountID: accountID, kind: kind)
+        guard let attributes = try? fileManager.attributesOfItem(atPath: url.path) else {
+            return nil
+        }
+        return attributes[.modificationDate] as? Date
+    }
+
+    func removeCatalogCache(accountID: UUID, kind: MediaKind) {
+        try? fileManager.removeItem(at: catalogCacheFile(accountID: accountID, kind: kind))
+    }
+
     func clearCache() {
         if let files = try? fileManager.contentsOfDirectory(at: cacheDirectory, includingPropertiesForKeys: nil) {
             for file in files { try? fileManager.removeItem(at: file) }

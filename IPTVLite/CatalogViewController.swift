@@ -41,6 +41,14 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
     private var isLoading = false
     private var searchWork: DispatchWorkItem?
 
+    #if MODERN
+    /// Current-iOS list model: cache-first display, manual refresh only.
+    private var lastUpdated: Date?
+    private var refreshFailure: String?
+    private var categoryHeaderView: CategoryHeaderView?
+    private var pendingScrollRestore: (sidebar: CGPoint, items: CGPoint)?
+    #endif
+
     /// Compact-width (iPhone) support. On a phone the category column becomes
     /// a slide-over drawer instead of taking a fixed 248pt slice of the width.
     private var sidebarLeading: NSLayoutConstraint!
@@ -327,6 +335,15 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         let index = max(0, min(kindControl.selectedSegmentIndex, kinds.count - 1))
         currentKind = kinds[index]
         selection = .all
+
+        #if MODERN
+        // The previous kind's update time must not linger while the new
+        // kind's cache is being read.
+        lastUpdated = nil
+        refreshFailure = nil
+        pendingScrollRestore = nil
+        #endif
+
         searchBar.text = ""
         searchBar.resignFirstResponder()
         loadToken = UUID()
@@ -358,9 +375,19 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         requestLoad(kind: currentKind)
     }
 
-    /// Uses the cached catalog when it is recent enough and only hits the
-    /// network otherwise. `refreshTapped` bypasses this and always updates.
+    /// Modern: cache-first display, manual refresh only. Legacy: refresh when
+    /// the cached catalog is older than `autoRefreshInterval`.
     private func autoLoad(kind: MediaKind) {
+        #if MODERN
+        // Current-iOS build: never refresh automatically once a cache exists.
+        // The first open for an account+kind fills the cache once; after that
+        // only the explicit "Güncelle" action performs a network request.
+        if Store.shared.catalogCacheExists(accountID: account.id, kind: kind) {
+            setRefreshing(false)
+            return
+        }
+        requestLoad(kind: kind)
+        #else
         if Store.shared.catalogCacheIsFresh(accountID: account.id,
                                             kind: kind,
                                             maxAge: autoRefreshInterval) {
@@ -368,6 +395,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             return
         }
         requestLoad(kind: kind)
+        #endif
     }
 
     private func requestLoad(kind: MediaKind) {
@@ -375,9 +403,23 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         loadToken = token
         isLoading = true
 
+        #if MODERN
+        refreshFailure = nil
+        #endif
+
         // Keep the already displayed (cached) catalog on screen while the
         // refresh runs. The full-screen blocker is only used on first load.
         let hasData = !allItems.isEmpty
+
+        #if MODERN
+        // Remember where the lists were before the swap so a successful
+        // refresh does not throw the user back to the top. First loads and
+        // kind switches start without a restore target.
+        pendingScrollRestore = hasData
+            ? (sidebar: sidebar.contentOffset, items: itemsTable.contentOffset)
+            : nil
+        #endif
+
         showLoading(!hasData)
         if !hasData {
             itemsTable.backgroundView = nil
@@ -402,6 +444,15 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             } else {
                 do {
                     let result = try M3ULoader.load(account: account)
+                    #if MODERN
+                    // The M3U loader can silently fall back to the downloaded
+                    // playlist file when the network is down. For the current
+                    // build that is a failed refresh: keep the list that is
+                    // already on screen and leave "last updated" untouched.
+                    if result.usedCache {
+                        throw APIError(message: result.warning ?? "Liste güncellenemedi.")
+                    }
+                    #endif
                     var counts: [MediaKind: Int] = [:]
                     var selected: LoadedCatalog?
                     for mediaKind in MediaKind.allCases {
@@ -458,6 +509,21 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
     /// there is no cached catalog at all do we fall back to the error screen.
     private func handleLoadFailure(kind: MediaKind, error: Error) {
         guard kind == currentKind else { return }
+
+        #if MODERN
+        // A failed manual refresh must never erase the list that is already
+        // on screen. Keep it, keep the previous "last updated" value, and
+        // report the failure inline instead of presenting a blocking alert.
+        guard let catalog = loaded[kind] ?? Store.shared.cachedCatalog(accountID: account.id,
+                                                                       kind: kind) else {
+            showLoadError(error.localizedDescription)
+            return
+        }
+        loaded = [kind: catalog]
+        apply(catalog: catalog, warning: nil)
+        refreshFailure = error.localizedDescription
+        updateCategoryHeader()
+        #else
         guard let catalog = loaded[kind] ?? Store.shared.cachedCatalog(accountID: account.id,
                                                                        kind: kind),
               !catalog.items.isEmpty else {
@@ -467,16 +533,36 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         loaded = [kind: catalog]
         apply(catalog: catalog,
               warning: "Liste güncellenemedi; son kaydedilen liste gösteriliyor. (\(error.localizedDescription))")
+        #endif
     }
 
     private func setRefreshing(_ refreshing: Bool) {
         let base = "\(account.mode.title) · \(account.displayHost)"
         navigationItem.prompt = refreshing ? "\(base) · Güncelleniyor…" : base
         refreshItem.isEnabled = !refreshing
+
+        #if MODERN
+        updateCategoryHeader()
+        #endif
     }
 
     @discardableResult
     private func showCachedIfAvailable(kind: MediaKind) -> Bool {
+        #if MODERN
+        if let cached = Store.shared.cachedCatalog(accountID: account.id, kind: kind) {
+            if kind == currentKind {
+                loaded = [kind: cached]
+                apply(catalog: cached, warning: nil)
+            }
+            return true
+        }
+        // An unreadable cache must not leave the screen empty forever. Drop it
+        // so autoLoad performs the one allowed first fetch.
+        if Store.shared.catalogCacheExists(accountID: account.id, kind: kind) {
+            Store.shared.removeCatalogCache(accountID: account.id, kind: kind)
+        }
+        return false
+        #else
         guard let cached = Store.shared.cachedCatalog(accountID: account.id, kind: kind),
               !cached.items.isEmpty else { return false }
         if kind == currentKind {
@@ -484,6 +570,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
             apply(catalog: cached, warning: nil)
         }
         return true
+        #endif
     }
 
     private func updateAccountStats(counts: [MediaKind: Int]) {
@@ -504,6 +591,12 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         if case .category(let id) = selection, !categories.contains(where: { $0.id == id }) {
             selection = .all
         }
+
+        #if MODERN
+        lastUpdated = Store.shared.catalogCacheDate(accountID: account.id, kind: currentKind)
+        refreshFailure = nil
+        #endif
+
         reloadContent()
         if let warning = warning, !warning.isEmpty, presentedViewController == nil {
             let alert = UIAlertController(title: "Liste", message: warning, preferredStyle: .alert)
@@ -544,7 +637,38 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         itemsTable.reloadData()
         updateEmptyState(query: query)
         updateSearchPlaceholder()
+
+        #if MODERN
+        restorePendingScrollIfNeeded()
+        #endif
     }
+
+    #if MODERN
+    /// Keeps the category list scroll position and the item list position
+    /// stable when a manual refresh swaps in a new list.
+    private func restorePendingScrollIfNeeded() {
+        guard let restore = pendingScrollRestore else { return }
+        pendingScrollRestore = nil
+        view.layoutIfNeeded()
+        sidebar.layoutIfNeeded()
+        itemsTable.layoutIfNeeded()
+        sidebar.setContentOffset(clampedOffset(restore.sidebar, for: sidebar), animated: false)
+        itemsTable.setContentOffset(clampedOffset(restore.items, for: itemsTable), animated: false)
+    }
+
+    private func clampedOffset(_ offset: CGPoint, for table: UITableView) -> CGPoint {
+        let minY = -table.adjustedContentInset.top
+        let maxY = max(minY, table.contentSize.height - table.bounds.height
+                       + table.adjustedContentInset.bottom)
+        return CGPoint(x: offset.x, y: min(max(offset.y, minY), maxY))
+    }
+
+    private func updateCategoryHeader() {
+        categoryHeaderView?.configure(updatedAt: lastUpdated,
+                                      isRefreshing: isLoading,
+                                      failure: refreshFailure)
+    }
+    #endif
 
     private func updateEmptyState(query: String) {
         if filteredItems.isEmpty {
@@ -580,6 +704,12 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         categories = []
         allItems = []
         filteredItems = []
+
+        #if MODERN
+        lastUpdated = nil
+        refreshFailure = nil
+        #endif
+
         sidebar.reloadData()
         itemsTable.reloadData()
         itemsTable.backgroundView = makeEmptyState(title: "Liste yüklenemedi",
@@ -704,6 +834,24 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         guard tableView === sidebar else { return nil }
         return section == 0 ? "KİTAPLIK" : "KATEGORİLER"
     }
+
+    #if MODERN
+    func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard tableView === sidebar, section == 1 else { return nil }
+        let header = CategoryHeaderView()
+        header.onRefresh = { [weak self] in self?.refreshTapped() }
+        header.configure(updatedAt: lastUpdated,
+                         isRefreshing: isLoading,
+                         failure: refreshFailure)
+        categoryHeaderView = header
+        return header
+    }
+
+    func tableView(_ tableView: UITableView, heightForHeaderInSection section: Int) -> CGFloat {
+        guard tableView === sidebar else { return UITableView.automaticDimension }
+        return section == 1 ? 58 : 30
+    }
+    #endif
 
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if tableView === sidebar {
@@ -890,6 +1038,94 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         reloadContent()
     }
 }
+
+#if MODERN
+/// Header above the category rows. It shows the last successful update time
+/// and hosts the manual refresh action; nothing here refreshes on its own.
+private final class CategoryHeaderView: UIView {
+    private static let formatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "tr_TR")
+        formatter.dateFormat = "d MMM yyyy HH:mm"
+        return formatter
+    }()
+
+    private let titleLabel = makeLabel("KATEGORİLER",
+                                       size: 10,
+                                       weight: .semibold,
+                                       color: Theme.textFaint)
+    private let updatedLabel = makeLabel("", size: 10, color: Theme.textFaint)
+    private let refreshButton = UIButton(type: .system)
+
+    var onRefresh: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = Theme.panel
+
+        titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        updatedLabel.translatesAutoresizingMaskIntoConstraints = false
+
+        refreshButton.setTitle("Güncelle", for: .normal)
+        refreshButton.setTitleColor(Theme.accent, for: .normal)
+        refreshButton.setTitleColor(Theme.textFaint, for: .disabled)
+        refreshButton.titleLabel?.font = Theme.font(11, weight: .semibold)
+        refreshButton.addTarget(self, action: #selector(refreshTapped), for: .touchUpInside)
+        refreshButton.translatesAutoresizingMaskIntoConstraints = false
+
+        addSubview(titleLabel)
+        addSubview(updatedLabel)
+        addSubview(refreshButton)
+
+        NSLayoutConstraint.activate([
+            titleLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
+            titleLabel.topAnchor.constraint(equalTo: topAnchor, constant: 8),
+
+            refreshButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -12),
+            refreshButton.centerYAnchor.constraint(equalTo: titleLabel.centerYAnchor),
+            refreshButton.heightAnchor.constraint(equalToConstant: 26),
+
+            updatedLabel.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 18),
+            updatedLabel.topAnchor.constraint(equalTo: titleLabel.bottomAnchor, constant: 3),
+            updatedLabel.trailingAnchor.constraint(lessThanOrEqualTo: refreshButton.leadingAnchor,
+                                                   constant: -8)
+        ])
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func configure(updatedAt: Date?, isRefreshing: Bool, failure: String?) {
+        if isRefreshing {
+            refreshButton.setTitle("Güncelleniyor…", for: .normal)
+            refreshButton.isEnabled = false
+        } else {
+            refreshButton.setTitle("Güncelle", for: .normal)
+            refreshButton.isEnabled = true
+        }
+
+        let base: String
+        if let updatedAt = updatedAt {
+            base = "Son güncelleme: \(Self.formatter.string(from: updatedAt))"
+        } else {
+            base = "Son güncelleme: henüz yok"
+        }
+
+        if let failure = failure, !failure.isEmpty {
+            updatedLabel.text = "\(base) · Güncelleme başarısız"
+            updatedLabel.textColor = Theme.danger
+        } else {
+            updatedLabel.text = base
+            updatedLabel.textColor = Theme.textFaint
+        }
+    }
+
+    @objc private func refreshTapped() {
+        onRefresh?()
+    }
+}
+#endif
 
 private final class SidebarCell: UITableViewCell {
     static let reuseID = "SidebarCell"

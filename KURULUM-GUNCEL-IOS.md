@@ -11,7 +11,7 @@ Bu rehber, **iOS 18.0 ve üzeri** çalışan iPhone ve iPad'ler için hazırlana
 | SHA-256 | `7a6d3d8a41348034482c26a41a3e23db2d1fed25f6bbcdb6f7fa7a9513323aac` |
 | Paket kökü | `Payload/IPTVLiteModern.app` |
 | Paket kimliği | `com.hamzaozcan.iptvlite` |
-| Sürüm | `1.1.1 (3)` |
+| Sürüm | `1.1.2 (4)` |
 | Minimum iOS | `18.0` |
 | Cihazlar | iPhone ve iPad (`arm64`) |
 | Ekran | Koyu tema |
@@ -76,11 +76,12 @@ Profil listede görünmüyorsa IPTV Lite'ı bir kez açıp kapatın ve menüyü 
 1. **IPTV Lite** uygulamasını açın.
 2. **Hesaplar** sekmesinden **+** ile M3U veya Xtream hesabınızı ekleyin.
 3. Hesabı açın; **Canlı**, **Film**, **Dizi** sekmeleri üstteki segment kontrolündedir.
-4. **iPad'de** kategori listesi sol sütunda sürekli görünür.
-5. **iPhone'da** kategori listesi sağ üstteki **Kategoriler** düğmesiyle açılan çekmecededir; bir kategori seçince çekmece kapanır.
-6. **Kitaplık** sekmesi favoriler ve "Devam Et" listesini gösterir.
-7. Favoriler ekranındaki **Listeler** düğmesiyle yeni bir liste oluşturabilir, listeleri yeniden adlandırabilir, silebilir ve favorileri listeler arasında taşıyabilirsiniz.
-8. **YouTube** sekmesi uygulama içi YouTube sayfasını açar.
+4. **iPad'de** kategori listesi sol sütunda sürekli görünür. Listenin üstünde **Son güncelleme** zamanı ve **Güncelle** düğmesi yer alır.
+5. Liste açılışta önbellekten anında gelir; uygulama kendiliğinden güncelleme yapmaz. Yeni listeyi almak için **Güncelle** düğmesini kullanın. Güncelleme başarısız olursa mevcut liste ve son güncelleme zamanı korunur.
+6. **iPhone'da** kategori listesi sağ üstteki **Kategoriler** düğmesiyle açılan çekmecededir; bir kategori seçince çekmece kapanır.
+7. **Kitaplık** sekmesi favoriler ve "Devam Et" listesini gösterir.
+8. Favoriler ekranındaki **Listeler** düğmesiyle yeni bir liste oluşturabilir, listeleri yeniden adlandırabilir, silebilir ve favorileri listeler arasında taşıyabilirsiniz.
+9. **YouTube** sekmesi uygulama içi YouTube sayfasını açar.
 
 ## 7 gün sonra yeniden imzalama
 
@@ -126,7 +127,7 @@ Modern sürümde 60.000 öğe sınırı yoktur. 190.000 kanallı büyük listele
 
 - Dosya: `D:\Iptv\dist\IPTVLiteModern-unsigned.ipa`
 - Paket kimliği: `com.hamzaozcan.iptvlite`
-- Sürüm: `1.1.1 (3)`
+- Sürüm: `1.1.2 (4)`
 - Minimum iOS: `18.0`
 - Mimari: `arm64`
 - Cihaz ailesi: iPhone ve iPad

@@ -353,6 +353,14 @@ struct XtreamAPI {
         var counts: [String: Int] = [:]
         for item in items { counts[item.categoryID, default: 0] += 1 }
 
+        #if MODERN
+        // Current-iOS build: keep exactly the categories and order returned by
+        // the provider. Do not append a synthetic "Kategorisiz" bucket; items
+        // without a known category remain available under "Tümü".
+        return categories.map {
+            Category(id: $0.id, name: $0.name, count: counts[$0.id] ?? 0, kind: kind)
+        }
+        #else
         var result = categories.map {
             Category(id: $0.id, name: $0.name, count: counts[$0.id] ?? 0, kind: kind)
         }
@@ -362,6 +370,7 @@ struct XtreamAPI {
             result.append(Category(id: id, name: "Kategorisiz", count: counts[id] ?? 0, kind: kind))
         }
         return result
+        #endif
     }
 
     private static func pathEscape(_ value: String) -> String {
