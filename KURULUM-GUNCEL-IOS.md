@@ -7,8 +7,8 @@ Bu rehber, **iOS 18.0 ve üzeri** çalışan iPhone ve iPad'ler için hazırlana
 | Bilgi | Değer |
 | --- | --- |
 | Dosya | `D:\Iptv\dist\IPTVLiteModern-unsigned.ipa` |
-| Boyut | 14.807.120 bayt |
-| SHA-256 | `42211d6ad6f709b539cd70e670c9a193ca977044cbcecb3a60dc80d0e1b186a1` |
+| Boyut | 17.370.776 bayt |
+| SHA-256 | `7a6d3d8a41348034482c26a41a3e23db2d1fed25f6bbcdb6f7fa7a9513323aac` |
 | Paket kökü | `Payload/IPTVLiteModern.app` |
 | Paket kimliği | `com.hamzaozcan.iptvlite` |
 | Sürüm | `1.1.1 (3)` |
@@ -118,7 +118,7 @@ Modern sürümde 60.000 öğe sınırı yoktur. 190.000 kanallı büyük listele
 ### Bir yayın oynamıyor
 
 - Xtream canlı `.ts` adresleri `.m3u8` biçimine dönüştürülür; gerekirse `.ts` yedeği kullanılır.
-- AVPlayer'ın çözemediği MKV, AVI, HEVC gibi yayınlarda yerleşik **VLC motoru** devreye girer.
+- AVPlayer'ın çözemediği MKV, AVI, HEVC gibi yayınlarda gömülü **libVLC/FFmpeg motoru** devreye girer; harici VLC uygulaması gerekmez.
 - Oynatma sırasında sağ üstteki **CC** düğmesi ses/altyazı parçalarını seçmeyi sağlar.
 
 ## Kurulu sürüm bilgileri
@@ -131,4 +131,5 @@ Modern sürümde 60.000 öğe sınırı yoktur. 190.000 kanallı büyük listele
 - Cihaz ailesi: iPhone ve iPad
 - ATS: yalnızca `NSAllowsArbitraryLoads = true`
 - Paket kökü: `Payload/IPTVLiteModern.app`
-- SHA-256: `42211d6ad6f709b539cd70e670c9a193ca977044cbcecb3a60dc80d0e1b186a1`
+- Gömülü motor: MobileVLCKit 3.7.5 (libVLC 3.0.24 + FFmpeg 8.1)
+- SHA-256: `7a6d3d8a41348034482c26a41a3e23db2d1fed25f6bbcdb6f7fa7a9513323aac`
