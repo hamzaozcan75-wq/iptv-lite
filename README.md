@@ -7,8 +7,8 @@ Uygulama, Windows için hazırlanan **İp Tv Oynatıcısı** projesindeki kullan
 - Yayıncı: **Hamza Özcan**
 - İletişim: **hamzaozcan75@hotmail.com**
 - Paket kimliği: `com.hamzaozcan.iptvlite`
-- Eski sürüm: `1.0.1 (2)`, iPad Air / iOS 12.0+ (yalnızca iPad)
-- Güncel sürüm: `1.1.2 (4)`, iPhone + iPad / iOS 18.0+
+- Eski sürüm: `1.0.2 (3)`, iPad Air / iOS 12.0+ (yalnızca iPad)
+- Güncel sürüm: `1.1.3 (5)`, iPhone + iPad / iOS 18.0+
 
 ## İki hedef
 
@@ -24,6 +24,7 @@ Kurulum adımları: iOS 12 için `KURULUM.md`, iOS 18+ iPhone/iPad için `KURULU
 ## Özellikler
 
 - M3U ve Xtream hesapları; ekleme, düzenleme, silme ve sıralama.
+- `get.php` adresiyle eklenen Xtream hesaplarında katalog `player_api.php` üzerinden yüklenir; M3U dışa aktarımında bölüm bölüm dağılan dizi kategorileri kullanılmaz. API yanıt vermezse M3U listesine geri dönülür.
 - Canlı TV, film ve dizi listeleri.
 - Sunucudan gelen kategori adları ve sırası korunur. Kategoriler "Diğer kanallar" gibi bir adla değiştirilmez.
 - Adlandırılabilir çoklu favori listeleri (oluşturma, yeniden adlandırma, silme, listeler arası taşıma) ve tüm hesaplarda ortak "Devam Et" listesi.
