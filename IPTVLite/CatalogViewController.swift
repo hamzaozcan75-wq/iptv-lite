@@ -430,52 +430,7 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
         let account = self.account
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
-            let outcome: Result<LoadOutcome, Error>
-            if account.mode == .xtream {
-                do {
-                    let catalog = try XtreamAPI(account: account).load(kind: kind)
-                    Store.shared.saveCatalog(catalog, accountID: account.id, kind: kind)
-                    outcome = .success(LoadOutcome(catalogs: [kind: catalog],
-                                                   counts: [kind: catalog.items.count],
-                                                   warning: catalog.warning))
-                } catch {
-                    outcome = .failure(error)
-                }
-            } else {
-                do {
-                    let result = try M3ULoader.load(account: account)
-                    #if MODERN
-                    // The M3U loader can silently fall back to the downloaded
-                    // playlist file when the network is down. For the current
-                    // build that is a failed refresh: keep the list that is
-                    // already on screen and leave "last updated" untouched.
-                    if result.usedCache {
-                        throw APIError(message: result.warning ?? "Liste güncellenemedi.")
-                    }
-                    #endif
-                    var counts: [MediaKind: Int] = [:]
-                    var selected: LoadedCatalog?
-                    for mediaKind in MediaKind.allCases {
-                        guard let catalog = result.catalogs[mediaKind] else { continue }
-                        counts[mediaKind] = catalog.items.count
-                        Store.shared.saveCatalog(catalog,
-                                                 accountID: account.id,
-                                                 kind: mediaKind)
-                        if mediaKind == kind {
-                            selected = catalog
-                        }
-                    }
-                    // Only the catalog that is currently on screen is kept in
-                    // memory. The other kinds live in the disk cache and are
-                    // loaded back when the user switches segment.
-                    let catalogs = selected.map { [kind: $0] } ?? [:]
-                    outcome = .success(LoadOutcome(catalogs: catalogs,
-                                                   counts: counts,
-                                                   warning: result.warning))
-                } catch {
-                    outcome = .failure(error)
-                }
-            }
+            let outcome = self.loadOutcome(account: account, kind: kind)
 
             DispatchQueue.main.async {
                 guard token == self.loadToken else { return }
@@ -502,6 +457,74 @@ final class CatalogViewController: UIViewController, UITableViewDataSource, UITa
                     }
                 }
             }
+        }
+    }
+
+    /// Loads one catalog. M3U accounts whose URL is an Xtream `get.php`
+    /// endpoint are loaded through `player_api.php` for every kind. Their
+    /// playlist export cannot be used as the primary source: series are
+    /// emitted one episode per line (grouped by series title instead of
+    /// category), so a 139-category panel appears as tens of thousands of
+    /// fake categories and the download is hundreds of megabytes. If the API
+    /// is not available, the playlist is parsed as before.
+    private func loadOutcome(account: Account, kind: MediaKind) -> Result<LoadOutcome, Error> {
+        let xtream: Account? = account.mode == .xtream ? account : account.xtreamEquivalent
+
+        if let xtream = xtream {
+            do {
+                let api = XtreamAPI(account: xtream)
+                let catalog = try api.load(kind: kind)
+                if account.mode == .m3u, catalog.items.isEmpty {
+                    // A get.php URL that answers the API with an empty list is
+                    // not a usable Xtream panel; parse the playlist instead.
+                    throw APIError(message: "API boş liste döndürdü.")
+                }
+                Store.shared.saveCatalog(catalog, accountID: account.id, kind: kind)
+                return .success(LoadOutcome(catalogs: [kind: catalog],
+                                            counts: [kind: catalog.items.count],
+                                            warning: catalog.warning))
+            } catch {
+                guard account.mode == .m3u else { return .failure(error) }
+                // API unavailable: fall back to the playlist below.
+            }
+        }
+
+        return loadM3UOutcome(account: account, kind: kind)
+    }
+
+    private func loadM3UOutcome(account: Account, kind: MediaKind) -> Result<LoadOutcome, Error> {
+        do {
+            let result = try M3ULoader.load(account: account)
+            #if MODERN
+            // The M3U loader can silently fall back to the downloaded
+            // playlist file when the network is down. For the current
+            // build that is a failed refresh: keep the list that is
+            // already on screen and leave "last updated" untouched.
+            if result.usedCache {
+                throw APIError(message: result.warning ?? "Liste güncellenemedi.")
+            }
+            #endif
+            var counts: [MediaKind: Int] = [:]
+            var selected: LoadedCatalog?
+            for mediaKind in MediaKind.allCases {
+                guard let catalog = result.catalogs[mediaKind] else { continue }
+                counts[mediaKind] = catalog.items.count
+                Store.shared.saveCatalog(catalog,
+                                         accountID: account.id,
+                                         kind: mediaKind)
+                if mediaKind == kind {
+                    selected = catalog
+                }
+            }
+            // Only the catalog that is currently on screen is kept in
+            // memory. The other kinds live in the disk cache and are
+            // loaded back when the user switches segment.
+            let catalogs = selected.map { [kind: $0] } ?? [:]
+            return .success(LoadOutcome(catalogs: catalogs,
+                                        counts: counts,
+                                        warning: result.warning))
+        } catch {
+            return .failure(error)
         }
     }
 

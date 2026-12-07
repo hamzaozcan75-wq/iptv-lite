@@ -108,7 +108,14 @@ final class EpisodesViewController: UIViewController, UITableViewDataSource, UIT
     // MARK: - Load
 
     private func loadEpisodes() {
-        guard account.mode == .xtream else {
+        let xtreamAccount: Account
+        if account.mode == .xtream {
+            xtreamAccount = account
+        } else if let derived = account.xtreamEquivalent, series.seriesID != nil {
+            // M3U account backed by an Xtream panel: the series list came
+            // from player_api.php, so episodes can be loaded from it too.
+            xtreamAccount = derived
+        } else {
             showEmpty(title: "Bölüm bilgisi yok",
                       hint: "Bu dizi M3U listesinden geldiği için bölümleri ayrıca yüklenemiyor.",
                       retry: false)
@@ -125,7 +132,7 @@ final class EpisodesViewController: UIViewController, UITableViewDataSource, UIT
             guard let self = self else { return }
             let result: Result<[MediaItem], Error>
             do {
-                let catalog = try XtreamAPI(account: self.account).loadEpisodes(series: self.series)
+                let catalog = try XtreamAPI(account: xtreamAccount).loadEpisodes(series: self.series)
                 result = .success(catalog.items)
             } catch {
                 result = .failure(error)

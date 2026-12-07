@@ -159,7 +159,7 @@ final class M3UParser {
 
         let name = (pendingName?.isEmpty == false ? pendingName! : "Kanal \(total + 1)")
         let group = pendingGroup.trimmingCharacters(in: .whitespacesAndNewlines)
-        let kind = M3UParser.detectKind(url: resolved, group: group)
+        let kind = M3UParser.detectKind(url: resolved, group: group, name: name)
         var primary = resolved
         var fallback: String?
         if let hls = M3UParser.hlsVariant(of: resolved) {
@@ -318,7 +318,7 @@ final class M3UParser {
         return result
     }
 
-    static func detectKind(url: URL, group: String) -> MediaKind {
+    static func detectKind(url: URL, group: String, name: String = "") -> MediaKind {
         let components = url.path.lowercased().split(separator: "/").map(String.init)
         if components.contains("series") { return .series }
         if components.contains("movie") { return .movie }
@@ -332,14 +332,23 @@ final class M3UParser {
             return .live
         }
 
-        let value = group.lowercased()
-        if value.contains("film") || value.contains("movie") || value.contains("vod") {
-            return .movie
-        }
-        if value.contains("dizi") || value.contains("series") || value.contains("serie") {
-            return .series
-        }
+        // No type segment and no container extension. Xtream live streams use
+        // exactly this shape: http://host/<user>/<password>/<id>. Their group
+        // names often contain "Film", "VOD", "Dizi" or "Serien" (movie and
+        // 24/7 channel bouquets), so classifying by the group name moved live
+        // channels into the movie/series tabs. Only an episode-style title is
+        // a reliable series signal here; everything else stays live.
+        if looksLikeEpisode(name) { return .series }
         return .live
+    }
+
+    private static let episodePattern = try! NSRegularExpression(
+        pattern: "(?i)\\bS\\d{1,2}\\s*E\\d{1,3}\\b")
+
+    static func looksLikeEpisode(_ name: String) -> Bool {
+        guard !name.isEmpty else { return false }
+        let range = NSRange(name.startIndex..<name.endIndex, in: name)
+        return episodePattern.firstMatch(in: name, options: [], range: range) != nil
     }
 
     static func hlsVariant(of url: URL) -> URL? {

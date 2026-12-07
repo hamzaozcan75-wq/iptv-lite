@@ -333,9 +333,14 @@ final class Store {
         return cacheDirectory.appendingPathComponent("m3u-\(account.id.uuidString).m3u")
     }
 
+    /// Bumping this version invalidates every catalog written by an older
+    /// parser. The M3U type-classification fix and the Xtream upgrade change
+    /// the category set, so stale caches must not be shown after an update.
+    private static let catalogCacheVersion = 2
+
     func catalogCacheFile(accountID: UUID, kind: MediaKind) -> URL {
         return cacheDirectory.appendingPathComponent(
-            "catalog-\(accountID.uuidString)-\(kind.rawValue).json")
+            "catalog-v\(Store.catalogCacheVersion)-\(accountID.uuidString)-\(kind.rawValue).json")
     }
 
     func saveCatalog(_ catalog: LoadedCatalog, accountID: UUID, kind: MediaKind) {
@@ -393,7 +398,7 @@ final class Store {
     }
 
     private func removeCatalogCaches(accountID: UUID) {
-        let prefix = "catalog-\(accountID.uuidString)-"
+        let prefix = "catalog-v\(Store.catalogCacheVersion)-\(accountID.uuidString)-"
         guard let files = try? fileManager.contentsOfDirectory(at: cacheDirectory,
                                                                includingPropertiesForKeys: nil) else {
             return

@@ -77,6 +77,48 @@ struct Account: Codable, Equatable {
         return url
     }
 
+    /// Some providers expose both an M3U playlist and the Xtream player API
+    /// from the same endpoint. Their M3U export cannot be used as the primary
+    /// catalog source: it lists every series episode as a separate entry
+    /// grouped by series title, so categories and episode metadata are lost,
+    /// and it can be hundreds of megabytes. `player_api.php` returns the real
+    /// categories and stream counts. Such M3U accounts are loaded through the
+    /// API and only fall back to the playlist when the API is unavailable.
+    var xtreamEquivalent: Account? {
+        guard mode == .m3u, let url = m3uPlaylistURL,
+              let components = URLComponents(url: url, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        let path = components.path.lowercased()
+        let isXtreamEndpoint = path.hasSuffix("/get.php")
+            || path == "get.php"
+            || path.hasSuffix("/player_api.php")
+            || path.hasSuffix("/panel_api.php")
+        guard isXtreamEndpoint else { return nil }
+
+        let query = components.queryItems ?? []
+        func value(_ name: String) -> String {
+            let raw = query.first(where: { $0.name.lowercased() == name })?.value ?? ""
+            return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        let user = value("username")
+        let password = value("password")
+        guard !user.isEmpty, !password.isEmpty else { return nil }
+
+        var serverComponents = components
+        serverComponents.query = nil
+        serverComponents.fragment = nil
+        guard let server = serverComponents.string, !server.isEmpty else { return nil }
+
+        var account = self
+        account.mode = .xtream
+        account.server = server
+        account.username = user
+        account.password = password
+        account.m3uURL = ""
+        return account
+    }
+
     private static let formatter: NumberFormatter = {
         let f = NumberFormatter()
         f.numberStyle = .decimal
