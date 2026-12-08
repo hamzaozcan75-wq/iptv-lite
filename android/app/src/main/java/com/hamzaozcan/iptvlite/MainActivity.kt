@@ -31,7 +31,7 @@ fun playMedia(context: Context, title: String, url: String, altUrl: String?,
 }
 
 class MainActivity : AppCompatActivity() {
-    private lateinit var contentId: Int
+    private var contentId: Int = 0
     private lateinit var tabs: List<TextView>
     private val accountsFragment = AccountsFragment()
     private val libraryFragment = LibraryFragment()

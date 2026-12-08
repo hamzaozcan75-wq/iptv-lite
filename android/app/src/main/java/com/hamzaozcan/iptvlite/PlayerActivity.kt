@@ -336,14 +336,14 @@ class PlayerActivity : AppCompatActivity() {
             when (event.type) {
                 MediaPlayer.Event.Playing -> runOnUiThread {
                     switchingToVlc = false
-                    didApplyStart = true
+                    if (!isLive && startMs > 0 && !didApplyStart) {
+                        player.setTime(startMs)
+                        didApplyStart = true
+                    }
                     statusView.visibility = View.GONE
                     isPlaying = true
                     updatePlayButton()
                     updateProgress()
-                    if (!isLive && startMs > 0 && !didApplyStart) {
-                        player.setTime(startMs)
-                    }
                     PlaybackBus.iptvStarted()
                 }
                 MediaPlayer.Event.Paused -> runOnUiThread {
