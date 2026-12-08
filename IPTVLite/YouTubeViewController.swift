@@ -107,7 +107,6 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
       document.addEventListener('play', function(e){
         if (!isMainMedia(e.target)) { return; }
         window.__iptvUserPaused = false;
-        window.__iptvAppMuting = false;
         if (!window.__iptvUserMuted) {
           try {
             if (e.target.muted) { e.target.muted = false; }
@@ -122,7 +121,6 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
       }, true);
       document.addEventListener('volumechange', function(e){
         if (!isMainMedia(e.target)) { return; }
-        if (window.__iptvAppMuting) { return; }
         window.__iptvUserMuted = !!e.target.muted;
       }, true);
       window.__iptvResumePlayback = function(){
@@ -579,11 +577,9 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
         guard isViewLoaded, webView.url != nil else { return }
         let script = """
         window.__iptvUserPaused = true;
-        window.__iptvAppMuting = true;
         document.querySelectorAll('video,audio').forEach(function(e){
-          try { e.pause(); e.muted = true; } catch (_) {}
+          try { e.pause(); } catch (_) {}
         });
-        setTimeout(function(){ window.__iptvAppMuting = false; }, 700);
         """
         webView.evaluateJavaScript(script, completionHandler: nil)
         if #available(iOS 15.0, *) {
