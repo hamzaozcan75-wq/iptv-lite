@@ -163,13 +163,6 @@ final class PlayerPane: UIView {
             tracksButton.widthAnchor.constraint(equalToConstant: 32),
             tracksButton.heightAnchor.constraint(equalToConstant: 32),
 
-#if MODERN
-            fullscreenButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
-            fullscreenButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            fullscreenButton.widthAnchor.constraint(equalToConstant: 32),
-            fullscreenButton.heightAnchor.constraint(equalToConstant: 32),
-#endif
-
             emptyLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
             emptyLabel.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 20),
@@ -183,6 +176,15 @@ final class PlayerPane: UIView {
             statusLabel.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 16),
             statusLabel.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -16)
         ])
+
+#if MODERN
+        NSLayoutConstraint.activate([
+            fullscreenButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            fullscreenButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            fullscreenButton.widthAnchor.constraint(equalToConstant: 32),
+            fullscreenButton.heightAnchor.constraint(equalToConstant: 32)
+        ])
+#endif
 
         player.automaticallyWaitsToMinimizeStalling = true
         player.volume = 1.0
