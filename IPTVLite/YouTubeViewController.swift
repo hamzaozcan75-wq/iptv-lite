@@ -361,7 +361,7 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
     /// category the iPad silent switch can mute YouTube completely.
     private func activateAudioSession() {
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.ambient, mode: .moviePlayback, options: [.mixWithOthers])
+        try? session.setCategory(.playback, mode: .moviePlayback, options: [])
         try? session.setActive(true)
     }
 
