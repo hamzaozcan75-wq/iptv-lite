@@ -33,7 +33,7 @@ final class YouTubeNativePlayerViewController: UIViewController {
     private let timeLabel = UILabel()
     private let durationLabel = UILabel()
     private let slider = UISlider()
-    private let spinner = UIActivityIndicatorView(activityIndicatorStyle: .whiteLarge)
+    private let spinner = UIActivityIndicatorView(style: .whiteLarge)
     private let statusLabel = UILabel()
 
     private var isPlaying = false

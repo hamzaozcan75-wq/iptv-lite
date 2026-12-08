@@ -411,7 +411,8 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
         // switch the private selector toggles, so it reaches the preference
         // before the web view has created its process pool.
         typealias CSetter = @convention(c) (UnsafeRawPointer, Bool) -> Void
-        if let symbol = dlsym(RTLD_DEFAULT, "WKPreferencesSetMediaSourceEnabled") {
+        let defaultHandle = UnsafeMutableRawPointer(bitPattern: -2)
+        if let symbol = dlsym(defaultHandle, "WKPreferencesSetMediaSourceEnabled") {
             let setter = unsafeBitCast(symbol, to: CSetter.self)
             setter(Unmanaged.passUnretained(preferences).toOpaque(), true)
             return
