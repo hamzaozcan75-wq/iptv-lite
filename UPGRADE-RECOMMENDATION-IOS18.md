@@ -159,3 +159,20 @@ aktif oynatma kaynağı olarak kalıyor. İstenen davranış: oynatma otomatik o
 
 - **IPTV tam ekran aktif** olmalı (`PlayerPane` → AVPlayer full screen).
 - YouTube tam ekran → native full-screen player açılmalı; ses parçacığı + PiP çalışmalı.
+
+## 9. iOS 18+ YouTube Ses Parçacığı Seçimi
+
+### 9.1 Talep
+
+**YouTube sekmesi: ses parçacığı değişimi** (`APaVrMMzoN8` gibi çok sesli videolar).
+**18+ iOS:** Güncel (Safari tabanlı) WebKit kullanılıyorsa ses parçacıkları seçilebilir mi?
+
+### 9.2 Durum / Öneri
+
+- iOS 13+ WebKit, YouTube internal player API'sini (`getAvailableAudioTracks` / `getAudioTrack` / `setAudioTrack`) destekler.
+- Uygulama bu yolu `mode = 'player'` ile kullanır; iOS 18+ güncel WebKit bu path'i desteklediği için çok sesli videolarda ses parçacığı seçilebilir.
+- Native fallback (iOS 12 iki-player) yalnızca iOS 12 için gerekliydi; iOS 18+ için **gerekmediği** anlamına gelir.
+
+### 9.3 Kabul Kriterleri
+
+- `APaVrMMzoN8` gibi çok sesli video → Ses menüsünden parça seç → oynatma konumu korunarak geçer.
