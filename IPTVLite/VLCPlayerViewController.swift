@@ -561,8 +561,10 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
             showControls()
         } else {
             if player.state == .ended {
+                NotificationCenter.default.post(name: .iptvPlaybackStarted, object: nil)
                 startPlayback()
             } else {
+                NotificationCenter.default.post(name: .iptvPlaybackStarted, object: nil)
                 player.play()
             }
             playButton.setTitle("❚❚", for: .normal)

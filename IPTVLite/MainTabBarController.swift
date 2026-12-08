@@ -49,6 +49,10 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
                                                selector: #selector(storeChanged),
                                                name: .libraryChanged,
                                                object: nil)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(iptvPlaybackStarted),
+                                               name: .iptvPlaybackStarted,
+                                               object: nil)
 
         storeChanged()
     }
@@ -71,7 +75,6 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
 
     func showLibrary(mode: LibraryViewController.Mode) {
         NotificationCenter.default.post(name: .pausePlayback, object: nil)
-        youtubeController.pausePlayback()
         libraryController.setMode(mode)
         libraryNavigation.popToRootViewController(animated: false)
         lastSelectedIndex = 1
@@ -82,8 +85,15 @@ final class MainTabBarController: UITabBarController, UITabBarControllerDelegate
                           didSelect viewController: UIViewController) {
         guard selectedIndex != lastSelectedIndex else { return }
         lastSelectedIndex = selectedIndex
-        // Never let IPTV audio and the YouTube tab play at the same time.
+        // Leaving an IPTV tab stops its stream. YouTube is intentionally not
+        // paused here: it keeps playing in the background until an IPTV
+        // stream or a new YouTube video starts.
         NotificationCenter.default.post(name: .pausePlayback, object: nil)
+    }
+
+    @objc private func iptvPlaybackStarted() {
+        // One player at a time: an IPTV stream starting must silence YouTube,
+        // even when it was playing in the background.
         youtubeController.pausePlayback()
     }
 

@@ -75,4 +75,8 @@ extension Notification.Name {
     static let accountsChanged = Notification.Name("IPTVLite.accountsChanged")
     static let libraryChanged = Notification.Name("IPTVLite.libraryChanged")
     static let pausePlayback = Notification.Name("IPTVLite.pausePlayback")
+    /// Posted when an IPTV stream starts or resumes. YouTube listens for the
+    /// opposite direction (its own play event pauses IPTV), so at most one
+    /// player is ever audible.
+    static let iptvPlaybackStarted = Notification.Name("IPTVLite.iptvPlaybackStarted")
 }

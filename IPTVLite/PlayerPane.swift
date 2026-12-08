@@ -180,7 +180,7 @@ final class PlayerPane: UIView {
                                                name: UIApplication.willResignActiveNotification,
                                                object: nil)
         NotificationCenter.default.addObserver(self,
-                                               selector: #selector(pauseForExternalContent),
+                                               selector: #selector(pauseForExternalContent(_:)),
                                                name: .pausePlayback,
                                                object: nil)
         NotificationCenter.default.addObserver(self,
@@ -306,6 +306,13 @@ final class PlayerPane: UIView {
             showError("Bu öğe için geçerli bir yayın adresi yok.")
             return
         }
+
+        // At most one stream may be audible. Pause the other IPTV panes
+        // (including the bundled VLC window) and stop YouTube before the new
+        // item replaces the current one. `self` is excluded so this pane is
+        // not paused by its own notification.
+        NotificationCenter.default.post(name: .pausePlayback, object: self)
+        NotificationCenter.default.post(name: .iptvPlaybackStarted, object: nil)
 
         statusObservation?.invalidate()
         videoCheckWorkItem?.cancel()
@@ -560,8 +567,10 @@ final class PlayerPane: UIView {
         updateFavoriteButtons()
     }
 
-    /// Stops audio when another tab (for example YouTube) starts playing.
-    @objc private func pauseForExternalContent() {
+    /// Stops audio when another tab or another pane starts playing. A pane
+    /// never pauses itself when it posts the notification.
+    @objc private func pauseForExternalContent(_ note: Notification) {
+        if let sender = note.object as? PlayerPane, sender === self { return }
         guard currentItem != nil else { return }
         saveProgress(force: true)
         player.pause()
@@ -733,6 +742,9 @@ final class PlayerPane: UIView {
         if player.rate > 0 {
             player.pause()
         } else {
+            // Silences the other IPTV pane and YouTube, but not this pane.
+            NotificationCenter.default.post(name: .pausePlayback, object: self)
+            NotificationCenter.default.post(name: .iptvPlaybackStarted, object: nil)
             player.play()
         }
         updatePlayPauseButton()
