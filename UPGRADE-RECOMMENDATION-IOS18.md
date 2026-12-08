@@ -135,3 +135,27 @@ aktif oynatma kaynağı olarak kalıyor. İstenen davranış: oynatma otomatik o
 - Telefon görüşmesi / intercom sırasında YouTube sekmesinde oynatma durur.
 - İkinci oynatma kaynağı (IPTV) aktifse tek aktif kaynak kuralı bozulmaz.
 - Konuşma bitiminde uygulama otomatik oynatıma geçmez; kullanıcı YouTube'da oynat'a basarsa devam eder.
+
+## 8. iOS 18+ Tam Ekran Desteği
+
+### 8.1 Talep
+
+**18+ (`IPTVLiteModern`) iOS'ta tam ekran (YouTube / IPTV) yapılamıyor.**
+
+### 8.2 Durum / Öneri
+
+- **IPTV:** Tam ekran **yok**. `PlayerPane` AVPlayerViewController'ı ekrana embed ediyor; fullscreen desteği bulunmuyor.
+- **YouTube:** WKWebView inline player; tam ekran → native full-screen player (`YouTubeNativePlayerViewController`, `.fullScreen` modal + `AVPictureInPictureController`) planı.
+
+### 8.3 Plan
+
+1. **IPTV:** `PlayerPane` içinde AVPlayerViewController'ı full screen modunda sun (present full screen akışı) ekle.
+2. **YouTube:** Tam ekran isteği → native full-screen player'a yönlendirme (`openNativePlayer` altyapısı mevcut).
+3. **YouTubeNativePlayerViewController:** Full-screen sırasında ses parçacığı + PiP yönetimi (mevcut).
+4. CI / paketleme: GitHub Actions modern scheme → yeni IPA.
+5. Test: iOS 18+ cihazda tam ekran → ses + PiP + oynatma akışı doğrulama.
+
+### 8.4 Kabul Kriterleri
+
+- **IPTV tam ekran aktif** olmalı (`PlayerPane` → AVPlayer full screen).
+- YouTube tam ekran → native full-screen player açılmalı; ses parçacığı + PiP çalışmalı.
