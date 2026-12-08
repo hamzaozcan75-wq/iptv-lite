@@ -1,0 +1,99 @@
+# IPTV Lite — iOS 18+ Yükseltme Önerisi
+
+**Tarih:** 12 Aralık 2026
+**Amaç:** iOS 18.0 ve üzeri cihazlar için IPTV Lite uygulamasının yükseltme (upgrade) önerilerini hazırlamak.
+
+## 1. Mevcut Durum Özeti
+
+IPTV Lite iki ayrı derleme halinde yayınlanmaktadır. Kaynak kodu aynı `IPTVLite/` dizinini paylaşır; yalnızca proje ayarları ve `Info.plist` farklıdır.
+
+| Özellik | IPTVLite (Eski) | IPTVLiteModern (Yeni) |
+| --- | --- | --- |
+| Minimum iOS | 12.0 | **18.0** |
+| Hedef cihaz | Yalnızca iPad (1. nesil Air / A7) | iPhone + iPad |
+| Mimari | arm64 | arm64 |
+| Sürüm | `1.0.4 (5)` | `1.1.5 (7)` |
+| Liste sınırı | 60.000 | Yok (sunucudan gelen tam liste) |
+| Güncelleme davranışı | Önbellek freshness ile otomatik | Sadece manuel **Güncelle** |
+| YouTube ses motoru | Yerel oynatma + iOS 12 fallback | YouTube oynatıcı API / native fallback |
+| IPA | `D:\Iptv\dist\IPTVLite-unsigned.ipa` | `D:\Iptv\dist\IPTVLiteModern-unsigned.ipa` |
+| Boyut | 33.507.322 bayt | 17.433.161 bayt |
+| SHA-256 | `ef148bb82a03ff65661315cbd2ce56589effd9411d2ddf6d4c4d0a2091d944dd` | `c9805ababd36716ee783e90fbdc0be6ad46df28ff0e2637c446278473a71b131` |
+
+## 2. Yükseltme Senaryoları
+
+### 2.1 Mevcut Kullanıcı → iOS 18+ Cihaza Yükseltme
+
+Kullanıcı, mevcut uygulamasından (`IPTVLite-unsigned.ipa`) modern IPA'ya (`IPTVLiteModern-unsigned.ipa`) yükseltme yapabilir:
+
+1. `D:\Iptv\dist\IPTVLiteModern-unsigned.ipa` dosyasını Sideloadly'e sürükleyin.
+2. **Apple ID** alanına kendi Apple hesabınızı girin.
+3. **Start** ile kurulumu tamamlayın.
+4. **Ayarlar → Genel → VPN ve Aygıt Yönetimi → Geliştirme** altında Apple ID profilinizi onaylayın.
+5. Uygulamayı açın; hesaplar, favoriler, ilerleme ve katalog önbelleği korunur.
+
+> **Not:** Paket kimliği aynıdır (`com.hamzaozcan.iptvlite`), bu yüzden kurulum **güncelleme** olarak algılanır ve veriler taşınmaz.
+
+### 2.2 Eski Cihaz (iOS 12 / 1. nesil iPad Air) → Modern IPA
+
+Eski cihazda modern IPA kurulamaz (`This app requires iOS 18.0 or later`). Bu cihazda:
+
+- `D:\Iptv\dist\IPTVLite-unsigned.ipa` kullanılmaya devam eder.
+- Hiçbir şekilde kaldırılmamalıdır; iki IPA aynı bundle ID altında dağıtılım yapılmaktadır.
+
+## 3. Önerilen Yükseltme Sonrası Doğrulama Listesi
+
+Yükseltme sonrası şu kontroller önerilir:
+
+- [ ] Hesap ekleme / açma ve canlı TV, film, dizi listeleri görüntülenme.
+- [ ] Favori ekleme / favori listeleri.
+- [ ] "Devam Et" listesi ve film/dizi ilerleme kaydı.
+- [ ] YouTube sekmesi: ses parçacığı değişimi (`APaVrMMzoN8` gibi çok sesli videolar).
+- [ ] YouTube arka plan ses devamı (PiP açık/kapalı).
+- [ ] IPTV ile YouTube aynı anda oynatılmama.
+- [ ] Arama çubuğu ve kategori gezinmesi.
+- [ ] VLC fallback (MKV/AVI/TS).
+- [ ] Manuel **Güncelle** butonu ve "Son güncelleme" gösterimi.
+
+## 4. Gelecek Yükseltme / Güncelleme Önerileri
+
+### 4.1 Deployment Target Yükseltme
+
+- **Modern hedef (`IPTVLiteModern`):** Mevcut `18.0` hedefi ilerleyen iOS sürümlerle (ör. `19.x`, `26.x`) güncellenebilir. Kaynak koda `#if MODERN` koşulları sayesinde eski hedef kırılmadan yeni hedefe taşınabilir.
+- **Legacy hedef (`IPTVLite`):** iPad Air cihaz zinciri için `12.0` hedefi uzun süre korunabilir; yeni cihaz desteği ihtiyaç duyulmazsa değiştirilmemelidir.
+
+### 4.2 Tekrar Kullanılabilir Kaynaklar
+
+- `IPTVLite/` dizini her iki hedef için de ortak kaynaktır.
+- Deployment hedefi, `Info.plist`, sürüm numaraları ve `SWIFT_ACTIVE_COMPILATION_CONDITIONS` tek yönetim noktasından (`project.yml`) yapılır.
+- Legacy ve modern davranış farkları yalnızca `#if MODERN` bloklarında tutulur.
+
+### 4.3 Bağımlılık ve Araç Önerileri
+
+- `MobileVLCKit 3.7.5` (`Podfile`): libVLC 3.0.24 + FFmpeg 8.1; iOS 12 uyumlu slice içerir. Yeni sürümlerde iOS 12 slice'ı kaldırılırsa legacy hedef yeniden gözden geçirilmelidir.
+- Xcode 16.2 (`project.yml`): iOS 12 derlemesi için önerilen sürüm; iOS 18 hedefi için de uyumlu.
+- GitHub Actions (`build-ipa.yml`): macOS 15 runner, Xcode 16.2 default, iki scheme (`IPTVLite`, `IPTVLiteModern`).
+
+### 4.4 Sürüm Geçişleri
+
+- Legacy: `1.0.4 (5)` → build `5`.
+- Modern: `1.1.5 (7)` → build `7`.
+- Yükseltme sonrası modern sürüm numarası genellikle legacy sürümden bağımsız ilerler; iki paket aynı bundle ID kullanır.
+
+## 5. İlgili Dosyalar
+
+- `project.yml` — iki hedef tanımı ve ayarları.
+- `Podfile` — MobileVLCKit ve platform sürümü.
+- `IPTVLite/Info.plist` — legacy uygulama ayarları.
+- `IPTVLiteModern/Info.plist` — modern uygulama ayarları.
+- `.github/workflows/build-ipa.yml` — iki IPA ayrı ayrı derleme ve paketleme.
+- `KURULUM.md` — legacy kurulum.
+- `KURULUM-GUNCEL-IOS.md` — modern (iOS 18+) kurulum.
+- `README.md` — genel proje bilgileri.
+
+## 6. Özet
+
+- **iOS 18+ cihaz:** `IPTVLiteModern` kullanılır; minimum iOS 18.0, liste sınırı yok, manuel güncelleme.
+- **iOS 12 cihaz:** `IPTVLite` kullanılır; minimum iOS 12.0, 60.000 liste sınırı, otomatik güncelleme.
+- İki sürüm aynı kaynak üzerinden, `#if MODERN` ile ayırt edilir.
+- Kullanıcı yükseltmesi veri kaybı olmadan yapılabilir (aynı bundle ID).
