@@ -43,6 +43,22 @@ class MainActivity : AppCompatActivity() {
         App.init(this)
         buildUi()
         showTab(savedInstanceState?.getInt("mainTab", 0) ?: 0)
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                val youtube = supportFragmentManager.findFragmentByTag(TAG_YOUTUBE)
+                    as? YouTubeFragment
+                if (currentTab == 2 && youtube?.canGoBack() == true) {
+                    youtube.goBack()
+                    return
+                }
+                if (currentTab != 0) {
+                    showTab(0)
+                    return
+                }
+                isEnabled = false
+                onBackPressedDispatcher.onBackPressed()
+            }
+        })
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -123,20 +139,6 @@ class MainActivity : AppCompatActivity() {
         0 -> supportFragmentManager.findFragmentByTag(TAG_ACCOUNTS) ?: accountsFragment
         1 -> supportFragmentManager.findFragmentByTag(TAG_LIBRARY) ?: libraryFragment
         else -> supportFragmentManager.findFragmentByTag(TAG_YOUTUBE) ?: youtubeFragment
-    }
-
-    override fun onBackPressed() {
-        val youtube = supportFragmentManager.findFragmentByTag(TAG_YOUTUBE)
-            as? YouTubeFragment
-        if (currentTab == 2 && youtube?.canGoBack() == true) {
-            youtube.goBack()
-            return
-        }
-        if (currentTab != 0) {
-            showTab(0)
-            return
-        }
-        super.onBackPressed()
     }
 
     companion object {

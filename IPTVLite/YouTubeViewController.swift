@@ -15,10 +15,12 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
                                       size: 12, color: Theme.textSecondary)
     private let retryButton = UIButton(type: .system)
 
+#if !MODERN
     // Safari's user agent makes YouTube serve H.264 streams that iOS 12 can
     // decode. Some videos otherwise arrive in codecs the old WebKit cannot play.
     private let safariUserAgent = "Mozilla/5.0 (iPad; CPU OS 12_5 like Mac OS X) " +
         "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/12.1.2 Mobile/15E148 Safari/604.1"
+#endif
 
     private lazy var webView: WKWebView = {
         let configuration = WKWebViewConfiguration()
@@ -66,7 +68,9 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
                          forMainFrameOnly: false))
 
         let web = WKWebView(frame: .zero, configuration: configuration)
+#if !MODERN
         web.customUserAgent = safariUserAgent
+#endif
         web.navigationDelegate = self
         web.uiDelegate = self
         web.allowsBackForwardNavigationGestures = true
@@ -85,8 +89,10 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
     private var forwardObservation: NSKeyValueObservation?
     private var hasLoaded = false
     private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
     private var activationObserver: NSObjectProtocol?
     private var backgroundObserver: NSObjectProtocol?
+    private var isAudioInterrupted = false
     private var audioItem: UIBarButtonItem!
     private lazy var messageProxy = WeakScriptMessageHandler(self)
     private var isFetchingNativeTracks = false
@@ -340,6 +346,9 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
         if let observer = interruptionObserver {
             NotificationCenter.default.removeObserver(observer)
         }
+        if let observer = routeChangeObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
         if let observer = activationObserver {
             NotificationCenter.default.removeObserver(observer)
         }
@@ -371,11 +380,32 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
             forName: AVAudioSession.interruptionNotification,
             object: nil,
             queue: .main) { [weak self] note in
-                guard let info = note.userInfo,
+                guard let self = self,
+                      let info = note.userInfo,
                       let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
-                      let type = AVAudioSession.InterruptionType(rawValue: raw),
-                      type == .ended else { return }
-                self?.activateAudioSession()
+                      let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                switch type {
+                case .began:
+                    // Phone calls, FaceTime, Siri or intercom must silence YouTube
+                    // immediately and prevent background auto-resume during the call.
+                    self.isAudioInterrupted = true
+                    self.pausePlayback()
+                case .ended:
+                    self.isAudioInterrupted = false
+                    self.activateAudioSession()
+                @unknown default:
+                    break
+                }
+            }
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main) { [weak self] note in
+                guard let info = note.userInfo,
+                      let raw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                      let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                      reason == .oldDeviceUnavailable else { return }
+                self?.pausePlayback()
             }
         activationObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification,
@@ -387,10 +417,11 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
             forName: UIApplication.didEnterBackgroundNotification,
             object: nil,
             queue: .main) { [weak self] _ in
+                guard let self = self, !self.isAudioInterrupted else { return }
                 // The app has background audio enabled, so YouTube must keep
                 // playing without PiP as well. WebKit occasionally pauses the
                 // element on backgrounding; resume it once.
-                self?.resumeBackgroundPlayback()
+                self.resumeBackgroundPlayback()
             }
     }
 
@@ -669,6 +700,7 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
                 }
                 let tracks = payload["tracks"] as? [[String: Any]] ?? []
                 let mse = payload["mse"] as? Bool ?? false
+#if MODERN
                 // Without Media Source Extensions the web player can only
                 // report the one progressive audio stream, so the dubbed
                 // languages have to come from the native resolver.
@@ -677,6 +709,17 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
                 } else {
                     self.presentAudioOptions(payload)
                 }
+#else
+                // On iOS 12, even when MSE shims report true, the web player
+                // often exposes at most one progressive track; always resolve
+                // dubbed audio tracks natively when <= 1 track is listed.
+                _ = mse
+                if tracks.count <= 1 && self.currentVideoID() != nil {
+                    self.fetchNativeAudioOptions(payload: payload)
+                } else {
+                    self.presentAudioOptions(payload)
+                }
+#endif
             }
         }
     }

@@ -3,6 +3,14 @@ name: Build unsigned IPA
 on:
   push:
     branches: [main, master]
+  pull_request:
+    branches: [main, master]
+    paths:
+      - 'IPTVLite/**'
+      - 'IPTVLiteModern/**'
+      - 'project.yml'
+      - 'Podfile'
+      - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
     inputs:
       xcode:

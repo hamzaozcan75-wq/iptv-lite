@@ -49,6 +49,8 @@ final class YouTubeNativePlayerViewController: UIViewController {
     private var backgroundObserver: NSObjectProtocol?
     private var foregroundObserver: NSObjectProtocol?
     private var pauseObserver: NSObjectProtocol?
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
     private var duration: TimeInterval = 0
 
     init(info: YouTubeStreamInfo,
@@ -82,6 +84,12 @@ final class YouTubeNativePlayerViewController: UIViewController {
             NotificationCenter.default.removeObserver(observer)
         }
         if let observer = pauseObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = interruptionObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = routeChangeObserver {
             NotificationCenter.default.removeObserver(observer)
         }
         videoPlayer.pause()
@@ -331,6 +339,34 @@ final class YouTubeNativePlayerViewController: UIViewController {
                 if let sender = note.object as? YouTubeNativePlayerViewController,
                    sender === self { return }
                 self.pause()
+            }
+
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main) { [weak self] note in
+                guard let info = note.userInfo,
+                      let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+                      let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                switch type {
+                case .began:
+                    self?.pause()
+                case .ended:
+                    self?.activateAudioSession()
+                @unknown default:
+                    break
+                }
+            }
+
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main) { [weak self] note in
+                guard let info = note.userInfo,
+                      let raw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                      let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                      reason == .oldDeviceUnavailable else { return }
+                self?.pause()
             }
 
         endObserver = NotificationCenter.default.addObserver(

@@ -17,9 +17,16 @@ IPTVLite.xcworkspace/
 
 # Build products
 *.ipa
+*.apk
 *.dSYM.zip
+*.rar
+*.7z
+*.tar
+IPTVLite*-unsigned.zip
 Payload/
 IPTVLite-source.zip
+dist/
+dist-android*/
 
 # macOS / Windows
 .DS_Store
@@ -38,4 +45,3 @@ android/app/build/
 android/local.properties
 android/.idea/
 android/*.iml
-dist-android/

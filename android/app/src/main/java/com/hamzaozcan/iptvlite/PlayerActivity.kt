@@ -1,11 +1,15 @@
 package com.hamzaozcan.iptvlite
 
 import androidx.appcompat.app.AlertDialog
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -48,6 +52,7 @@ class PlayerActivity : AppCompatActivity() {
 
     private lateinit var root: FrameLayout
     private lateinit var stage: FrameLayout
+    private lateinit var topBar: LinearLayout
     private lateinit var statusView: TextView
     private lateinit var controls: LinearLayout
     private lateinit var seekBar: SeekBar
@@ -64,10 +69,27 @@ class PlayerActivity : AppCompatActivity() {
     private var usingVlc = false
     private var switchingToVlc = false
     private var triedAltUrl = false
+    private var vlcReconnectAttempt = 0
+    private var vlcReconnectRunnable: Runnable? = null
     private var didApplyStart = false
     private var isPlaying = false
     private var isSeeking = false
+    private var controlsVisible = true
     private var lastSavedAt = 0L
+
+    private var audioManager: AudioManager? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change == AudioManager.AUDIOFOCUS_LOSS ||
+            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+        ) {
+            runOnUiThread { pausePlayback() }
+        }
+    }
+
+    private val hideControlsRunnable = Runnable {
+        if (isPlaying && !isSeeking) setControlsVisible(false)
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private val ticker = object : Runnable {
@@ -112,6 +134,8 @@ class PlayerActivity : AppCompatActivity() {
             setPadding(Ui.dp(this@PlayerActivity, 8f), Ui.dp(this@PlayerActivity, 8f),
                 Ui.dp(this@PlayerActivity, 12f), Ui.dp(this@PlayerActivity, 8f))
         }
+        topBar = top
+        stage.setOnClickListener { toggleControlsVisibility() }
         val back = Ui.text(this, "‹", 26f, Ui.text, bold = true).apply {
             gravity = Gravity.CENTER
             setPadding(Ui.dp(this@PlayerActivity, 10f), 0,
@@ -224,6 +248,55 @@ class PlayerActivity : AppCompatActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
         setContentView(root)
+        scheduleHideControls()
+    }
+
+    private fun toggleControlsVisibility() {
+        setControlsVisible(!controlsVisible)
+    }
+
+    private fun setControlsVisible(visible: Boolean) {
+        controlsVisible = visible
+        val vis = if (visible) View.VISIBLE else View.GONE
+        topBar.visibility = vis
+        controls.visibility = vis
+        handler.removeCallbacks(hideControlsRunnable)
+        if (visible && isPlaying) {
+            scheduleHideControls()
+        }
+    }
+
+    private fun scheduleHideControls() {
+        handler.removeCallbacks(hideControlsRunnable)
+        if (isPlaying && !isSeeking) {
+            handler.postDelayed(hideControlsRunnable, 4_000L)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun requestVlcAudioFocus() {
+        val am = audioManager ?: (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+            ?.also { audioManager = it } ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setOnAudioFocusChangeListener(audioFocusListener)
+                .build()
+            focusRequest = req
+            am.requestAudioFocus(req)
+        } else {
+            am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun abandonVlcAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest?.let { am.abandonAudioFocusRequest(it) }
+            focusRequest = null
+        } else {
+            am.abandonAudioFocus(audioFocusListener)
+        }
     }
 
     // ------------------------------------------------------------- ExoPlayer
@@ -336,6 +409,7 @@ class PlayerActivity : AppCompatActivity() {
             when (event.type) {
                 MediaPlayer.Event.Playing -> runOnUiThread {
                     switchingToVlc = false
+                    vlcReconnectAttempt = 0
                     if (!isLive && startMs > 0 && !didApplyStart) {
                         player.setTime(startMs)
                         didApplyStart = true
@@ -344,25 +418,34 @@ class PlayerActivity : AppCompatActivity() {
                     isPlaying = true
                     updatePlayButton()
                     updateProgress()
+                    scheduleHideControls()
                     PlaybackBus.iptvStarted()
                 }
                 MediaPlayer.Event.Paused -> runOnUiThread {
                     isPlaying = false
                     updatePlayButton()
+                    setControlsVisible(true)
                 }
                 MediaPlayer.Event.EndReached -> runOnUiThread {
-                    saveProgress(force = true)
-                    finish()
+                    if (isLive && vlcReconnectAttempt < 3) {
+                        scheduleVlcReconnect(streamUrl)
+                    } else {
+                        saveProgress(force = true)
+                        finish()
+                    }
                 }
                 MediaPlayer.Event.EncounteredError -> runOnUiThread {
                     if (!triedAltUrl && altUrl.isNotEmpty()) {
                         triedAltUrl = true
                         player.stop()
                         startAlternativeVlc(altUrl)
+                    } else if (isLive && vlcReconnectAttempt < 3) {
+                        scheduleVlcReconnect(streamUrl)
                     } else {
                         switchingToVlc = false
                         statusView.visibility = View.VISIBLE
                         statusView.text = "Yayın açılamadı."
+                        setControlsVisible(true)
                     }
                 }
                 MediaPlayer.Event.TimeChanged, MediaPlayer.Event.LengthChanged ->
@@ -370,6 +453,7 @@ class PlayerActivity : AppCompatActivity() {
             }
         }
 
+        requestVlcAudioFocus()
         val media = Media(libVlc, Uri.parse(streamUrl)).apply {
             setHWDecoderEnabled(true, false)
             addOption(":network-caching=1500")
@@ -377,6 +461,22 @@ class PlayerActivity : AppCompatActivity() {
         player.setMedia(media)
         media.release()
         player.play()
+    }
+
+    private fun scheduleVlcReconnect(streamUrl: String) {
+        if (vlcReconnectRunnable != null || isFinishing || isDestroyed) return
+        vlcReconnectAttempt += 1
+        val delayMs = (1000L shl vlcReconnectAttempt).coerceAtMost(8_000L)
+        statusView.visibility = View.VISIBLE
+        statusView.text = "Bağlantı kesildi, yeniden deneniyor ($vlcReconnectAttempt/3)…"
+        val runnable = Runnable {
+            vlcReconnectRunnable = null
+            if (!isFinishing && !isDestroyed && usingVlc) {
+                startAlternativeVlc(streamUrl)
+            }
+        }
+        vlcReconnectRunnable = runnable
+        handler.postDelayed(runnable, delayMs)
     }
 
     private fun startAlternativeVlc(nextUrl: String) {
@@ -392,6 +492,9 @@ class PlayerActivity : AppCompatActivity() {
     }
 
     private fun releaseVlc() {
+        vlcReconnectRunnable?.let { handler.removeCallbacks(it) }
+        vlcReconnectRunnable = null
+        abandonVlcAudioFocus()
         vlcPlayer?.setEventListener(null)
         vlcPlayer?.stop()
         vlcPlayer?.detachViews()

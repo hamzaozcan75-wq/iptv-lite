@@ -37,6 +37,8 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
     private var isClosing = false
     private var lastProgressSave = Date.distantPast
     private var pauseObserver: NSObjectProtocol?
+    private var interruptionObserver: NSObjectProtocol?
+    private var routeChangeObserver: NSObjectProtocol?
     private var controlsVisible = true
 
     var onClose: (() -> Void)?
@@ -59,6 +61,12 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
         if let observer = pauseObserver {
             NotificationCenter.default.removeObserver(observer)
         }
+        if let observer = interruptionObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        if let observer = routeChangeObserver {
+            NotificationCenter.default.removeObserver(observer)
+        }
         player.stop()
     }
 
@@ -75,6 +83,43 @@ final class VLCPlayerViewController: UIViewController, VLCMediaPlayerDelegate, U
             forName: .pausePlayback, object: nil, queue: .main) { [weak self] _ in
                 self?.player.pause()
                 self?.showControls()
+            }
+
+        interruptionObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main) { [weak self] note in
+                guard let self = self,
+                      let info = note.userInfo,
+                      let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+                      let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+                switch type {
+                case .began:
+                    if self.player.isPlaying {
+                        self.player.pause()
+                        self.playButton.setTitle("▶", for: .normal)
+                        self.showControls()
+                    }
+                case .ended:
+                    self.activateAudioSession()
+                @unknown default:
+                    break
+                }
+            }
+
+        routeChangeObserver = NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main) { [weak self] note in
+                guard let self = self,
+                      let info = note.userInfo,
+                      let raw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                      let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                      reason == .oldDeviceUnavailable,
+                      self.player.isPlaying else { return }
+                self.player.pause()
+                self.playButton.setTitle("▶", for: .normal)
+                self.showControls()
             }
     }
 

@@ -5,7 +5,10 @@ import android.app.AlertDialog
 import android.content.Context
 import android.content.Intent
 import android.graphics.Color
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -38,6 +41,15 @@ class YouTubeFragment : Fragment() {
     private var lastUrl: String? = null
     private var fetchingNative = false
     private val executor = Executors.newSingleThreadExecutor()
+    private var audioManager: AudioManager? = null
+    private var focusRequest: AudioFocusRequest? = null
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        if (change == AudioManager.AUDIOFOCUS_LOSS ||
+            change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+        ) {
+            activity?.runOnUiThread { pausePlayback() }
+        }
+    }
 
     private val bridgeScript = """
     (function(){
@@ -238,7 +250,18 @@ class YouTubeFragment : Fragment() {
             }
             webChromeClient = object : WebChromeClient() {
                 override fun onPermissionRequest(request: PermissionRequest?) {
-                    request?.grant(request.resources)
+                    val host = request?.origin?.host.orEmpty().lowercase()
+                    val trusted = host.endsWith("youtube.com") ||
+                        host.endsWith("youtube-nocookie.com") ||
+                        host.endsWith("google.com")
+                    if (!trusted) {
+                        request?.deny()
+                        return
+                    }
+                    val allowed = request?.resources?.filter {
+                        it == PermissionRequest.RESOURCE_PROTECTED_MEDIA_ID
+                    }?.toTypedArray() ?: emptyArray()
+                    if (allowed.isNotEmpty()) request?.grant(allowed) else request?.deny()
                 }
             }
         }
@@ -349,6 +372,7 @@ class YouTubeFragment : Fragment() {
     }
 
     override fun onDestroyView() {
+        abandonAudioFocus()
         if (PlaybackBus.pauseYoutubeWeb != null) PlaybackBus.pauseYoutubeWeb = null
         try {
             webView.removeJavascriptInterface("IPTVNative")
@@ -607,11 +631,39 @@ class YouTubeFragment : Fragment() {
             .show()
     }
 
+    @Suppress("DEPRECATION")
+    private fun requestAudioFocus() {
+        val ctx = context ?: return
+        val am = audioManager ?: (ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+            ?.also { audioManager = it } ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                .setOnAudioFocusChangeListener(audioFocusListener)
+                .build()
+            focusRequest = req
+            am.requestAudioFocus(req)
+        } else {
+            am.requestAudioFocus(audioFocusListener, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun abandonAudioFocus() {
+        val am = audioManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            focusRequest?.let { am.abandonAudioFocusRequest(it) }
+            focusRequest = null
+        } else {
+            am.abandonAudioFocus(audioFocusListener)
+        }
+    }
+
     private inner class Bridge {
         @JavascriptInterface
         fun onPlay() {
             if (!isAdded) return
             requireActivity().runOnUiThread {
+                requestAudioFocus()
                 PlaybackBus.youtubeStarted()
             }
         }

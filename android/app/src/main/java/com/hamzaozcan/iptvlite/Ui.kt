@@ -159,18 +159,19 @@ class StreamAdapter(
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val item = items[position]
-        holder.name.text = item.name
+        val favPrefix = if (App.store.isFavorite(item.key)) "★ " else ""
+        holder.name.text = "$favPrefix${item.name}"
         val kindLabel = when (item.kind) {
             MediaKind.LIVE -> "CANLI"
-            MediaKind.VOD -> "FÄ°LM"
-            MediaKind.SERIES -> "DÄ°ZÄ°"
+            MediaKind.VOD -> "FİLM"
+            MediaKind.SERIES -> "DİZİ"
         }
         val color = when (item.kind) {
             MediaKind.LIVE -> Ui.live
             MediaKind.VOD -> Ui.accent
             MediaKind.SERIES -> 0xFF9B8CFF.toInt()
         }
-        holder.meta.text = "$kindLabel Â· ${item.categoryName}"
+        holder.meta.text = "$kindLabel · ${item.categoryName}"
         holder.meta.setTextColor(color)
         holder.root.setOnClickListener { onClick(item) }
         holder.root.setOnLongClickListener {

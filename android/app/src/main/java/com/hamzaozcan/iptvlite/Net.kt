@@ -2,7 +2,10 @@ package com.hamzaozcan.iptvlite
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.BufferedReader
+import java.io.File
 import java.io.IOException
+import java.io.StringReader
 import java.net.HttpURLConnection
 import java.net.URI
 import java.net.URL
@@ -46,6 +49,47 @@ object Http {
             val text = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
             connection.disconnect()
             return text
+        }
+    }
+
+    fun downloadToFile(url: String, target: File, timeoutMs: Int = 45_000) {
+        var current = url
+        var redirects = 0
+        while (true) {
+            val connection = (URL(current).openConnection() as HttpURLConnection)
+            connection.connectTimeout = timeoutMs
+            connection.readTimeout = timeoutMs
+            connection.instanceFollowRedirects = false
+            connection.setRequestProperty("User-Agent", USER_AGENT)
+            connection.setRequestProperty("Accept", "*/*")
+            val code = connection.responseCode
+            if (code in 300..399) {
+                val location = connection.getHeaderField("Location")
+                connection.disconnect()
+                if (location.isNullOrEmpty()) throw IOException("Yönlendirme hatası")
+                if (++redirects > 6) throw IOException("Çok fazla yönlendirme")
+                current = URI(current).resolve(location).toString()
+                continue
+            }
+            if (code !in 200..299) {
+                connection.disconnect()
+                throw IOException("HTTP $code")
+            }
+            val tmp = File(target.parentFile, "${target.name}.tmp")
+            connection.inputStream.use { input ->
+                tmp.outputStream().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                    }
+                }
+            }
+            connection.disconnect()
+            if (target.exists()) target.delete()
+            tmp.renameTo(target)
+            return
         }
     }
 
@@ -109,7 +153,13 @@ object M3UParser {
     )
     private val liveExtensions = setOf("m3u8", "ts", "m3u", "rtmp", "rtsp", "mpd")
 
-    fun parse(text: String, account: Account, cap: Int = DEFAULT_CAP): ParsedPlaylist {
+    fun parse(text: String, account: Account, cap: Int = DEFAULT_CAP): ParsedPlaylist =
+        parse(BufferedReader(StringReader(text)), account, cap)
+
+    fun parse(file: File, account: Account, cap: Int = DEFAULT_CAP): ParsedPlaylist =
+        file.bufferedReader(Charsets.UTF_8).use { parse(it, account, cap) }
+
+    fun parse(reader: BufferedReader, account: Account, cap: Int = DEFAULT_CAP): ParsedPlaylist {
         val live = mutableListOf<StreamItem>()
         val vod = mutableListOf<StreamItem>()
         val series = mutableListOf<StreamItem>()
@@ -157,32 +207,34 @@ object M3UParser {
             total++
         }
 
-        text.lineSequence().forEach { rawLine ->
-            val line = rawLine.trim()
-            if (line.isEmpty()) return@forEach
-            when {
-                line.startsWith("#EXTINF", ignoreCase = true) -> {
-                    val attributes = attributeRegex.findAll(line).associate {
-                        it.groupValues[1].lowercase() to it.groupValues[2]
+        reader.useLines { lines ->
+            lines.forEach { rawLine ->
+                val line = rawLine.trim()
+                if (line.isEmpty()) return@forEach
+                when {
+                    line.startsWith("#EXTINF", ignoreCase = true) -> {
+                        val attributes = attributeRegex.findAll(line).associate {
+                            it.groupValues[1].lowercase() to it.groupValues[2]
+                        }
+                        pending = attributes.toMutableMap()
+                        pendingName = line.substringAfterLast(",", "").trim()
+                            .ifBlank { attributes["tvg-name"] ?: "" }
+                        pendingGroup = attributes["group-title"] ?: ""
                     }
-                    pending = attributes.toMutableMap()
-                    pendingName = line.substringAfterLast(",", "").trim()
-                        .ifBlank { attributes["tvg-name"] ?: "" }
-                    pendingGroup = attributes["group-title"] ?: ""
-                }
-                line.startsWith("#EXTGRP", ignoreCase = true) -> {
-                    currentGroup = line.substringAfter(":", "").trim()
-                }
-                line.startsWith("#") -> {
-                    // ignore the remaining directives
-                }
-                else -> {
-                    if (pending != null || pendingName.isNotEmpty()) {
-                        flush(line)
+                    line.startsWith("#EXTGRP", ignoreCase = true) -> {
+                        currentGroup = line.substringAfter(":", "").trim()
                     }
-                    pending = null
-                    pendingName = ""
-                    pendingGroup = ""
+                    line.startsWith("#") -> {
+                        // ignore the remaining directives
+                    }
+                    else -> {
+                        if (pending != null || pendingName.isNotEmpty()) {
+                            flush(line)
+                        }
+                        pending = null
+                        pendingName = ""
+                        pendingGroup = ""
+                    }
                 }
             }
         }

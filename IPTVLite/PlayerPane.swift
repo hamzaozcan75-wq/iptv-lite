@@ -13,7 +13,7 @@ final class PlayerPane: UIView {
     private let tracksButton = UIButton(type: .system)
 #if MODERN
     private let fullscreenButton = UIButton(type: .system)
-    private var fullscreenContainer: UIViewController?
+    private var fullscreenContainer: FullscreenPlayerViewController?
 #endif
     private let emptyLabel = makeLabel("Bir kanal, film veya dizi seçin", size: 14, color: Theme.textFaint)
     private let spinner = UIActivityIndicatorView(style: .whiteLarge)
@@ -118,7 +118,12 @@ final class PlayerPane: UIView {
 #if MODERN
         fullscreenButton.setTitle("Tam Ekran", for: .normal)
         fullscreenButton.setTitleColor(.white, for: .normal)
-        fullscreenButton.titleLabel?.font = Theme.font(15, weight: .semibold)
+        fullscreenButton.titleLabel?.font = Theme.font(12, weight: .semibold)
+        fullscreenButton.backgroundColor = UIColor(white: 1, alpha: 0.14)
+        fullscreenButton.layer.cornerRadius = 6
+        fullscreenButton.contentEdgeInsets = UIEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
+        fullscreenButton.setContentHuggingPriority(.required, for: .horizontal)
+        fullscreenButton.setContentCompressionResistancePriority(.required, for: .horizontal)
         fullscreenButton.addTarget(self, action: #selector(fullscreenTapped), for: .touchUpInside)
         fullscreenButton.translatesAutoresizingMaskIntoConstraints = false
 #endif
@@ -139,6 +144,9 @@ final class PlayerPane: UIView {
         topBar.addSubview(textStack)
         topBar.addSubview(tracksButton)
         topBar.addSubview(favoriteButton)
+#if MODERN
+        topBar.addSubview(fullscreenButton)
+#endif
         addSubview(emptyLabel)
         addSubview(spinner)
         addSubview(statusLabel)
@@ -153,11 +161,6 @@ final class PlayerPane: UIView {
             textStack.leadingAnchor.constraint(equalTo: topBar.leadingAnchor, constant: 12),
             textStack.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             textStack.trailingAnchor.constraint(lessThanOrEqualTo: tracksButton.leadingAnchor, constant: -8),
-
-            favoriteButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -10),
-            favoriteButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            favoriteButton.widthAnchor.constraint(equalToConstant: 32),
-            favoriteButton.heightAnchor.constraint(equalToConstant: 32),
 
             tracksButton.trailingAnchor.constraint(equalTo: favoriteButton.leadingAnchor, constant: -6),
             tracksButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
@@ -180,10 +183,21 @@ final class PlayerPane: UIView {
 
 #if MODERN
         NSLayoutConstraint.activate([
-            fullscreenButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            fullscreenButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -10),
             fullscreenButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            fullscreenButton.widthAnchor.constraint(equalToConstant: 32),
-            fullscreenButton.heightAnchor.constraint(equalToConstant: 32)
+            fullscreenButton.heightAnchor.constraint(equalToConstant: 28),
+
+            favoriteButton.trailingAnchor.constraint(equalTo: fullscreenButton.leadingAnchor, constant: -6),
+            favoriteButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            favoriteButton.widthAnchor.constraint(equalToConstant: 32),
+            favoriteButton.heightAnchor.constraint(equalToConstant: 32)
+        ])
+#else
+        NSLayoutConstraint.activate([
+            favoriteButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -10),
+            favoriteButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            favoriteButton.widthAnchor.constraint(equalToConstant: 32),
+            favoriteButton.heightAnchor.constraint(equalToConstant: 32)
         ])
 #endif
 
@@ -215,6 +229,14 @@ final class PlayerPane: UIView {
         NotificationCenter.default.addObserver(self,
                                                selector: #selector(itemEnded(_:)),
                                                name: .AVPlayerItemDidPlayToEndTime,
+                                               object: nil)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(audioSessionInterrupted(_:)),
+                                               name: AVAudioSession.interruptionNotification,
+                                               object: nil)
+        NotificationCenter.default.addObserver(self,
+                                               selector: #selector(audioRouteChanged(_:)),
+                                               name: AVAudioSession.routeChangeNotification,
                                                object: nil)
     }
 
@@ -313,7 +335,13 @@ final class PlayerPane: UIView {
 
     override func layoutSubviews() {
         super.layoutSubviews()
+#if MODERN
+        if fullscreenContainer == nil {
+            controller.view.frame = bounds
+        }
+#else
         controller.view.frame = bounds
+#endif
     }
 
 #if MODERN
@@ -322,28 +350,42 @@ final class PlayerPane: UIView {
     }
 
     private func presentFullscreen() {
-        guard let host = host, host.presentedViewController == nil else { return }
-        let container = UIViewController()
+        guard let host = host,
+              host.presentedViewController == nil,
+              fullscreenContainer == nil,
+              !vlcPresented else { return }
+
+        let container = FullscreenPlayerViewController()
         container.modalPresentationStyle = .fullScreen
         container.view.backgroundColor = .black
+        container.onDisappear = { [weak self] in
+            self?.restoreInlinePlayer()
+        }
+
+        controller.willMove(toParent: nil)
+        controller.view.removeFromSuperview()
+        controller.removeFromParent()
+
+        container.addChild(controller)
         controller.view.frame = container.view.bounds
         controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        container.addChild(controller)
         container.view.addSubview(controller.view)
         controller.didMove(toParent: container)
 
         let closeButton = UIButton(type: .system)
-        closeButton.setTitle("✕", for: .normal)
+        closeButton.setTitle("✕ Kapat", for: .normal)
         closeButton.setTitleColor(.white, for: .normal)
-        closeButton.titleLabel?.font = Theme.font(15, weight: .semibold)
+        closeButton.titleLabel?.font = Theme.font(14, weight: .semibold)
+        closeButton.backgroundColor = UIColor(white: 0, alpha: 0.65)
+        closeButton.layer.cornerRadius = 15
+        closeButton.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
         closeButton.addTarget(self, action: #selector(closeFullscreen), for: .touchUpInside)
         closeButton.translatesAutoresizingMaskIntoConstraints = false
         container.view.addSubview(closeButton)
         NSLayoutConstraint.activate([
-            closeButton.topAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.topAnchor, constant: 8),
-            closeButton.trailingAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.trailingAnchor, constant: -8),
-            closeButton.widthAnchor.constraint(equalToConstant: 36),
-            closeButton.heightAnchor.constraint(equalToConstant: 36)
+            closeButton.topAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.topAnchor, constant: 10),
+            closeButton.trailingAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.trailingAnchor, constant: -12),
+            closeButton.heightAnchor.constraint(equalToConstant: 30)
         ])
 
         fullscreenContainer = container
@@ -351,9 +393,29 @@ final class PlayerPane: UIView {
     }
 
     @objc private func closeFullscreen() {
-        fullscreenContainer?.dismiss(animated: true) { [weak self] in
-            self?.fullscreenContainer = nil
+        guard let container = fullscreenContainer else { return }
+        container.dismiss(animated: true) { [weak self] in
+            self?.restoreInlinePlayer()
         }
+    }
+
+    private func restoreInlinePlayer() {
+        guard let host = host else {
+            fullscreenContainer = nil
+            return
+        }
+        if controller.parent !== host {
+            controller.willMove(toParent: nil)
+            controller.view.removeFromSuperview()
+            controller.removeFromParent()
+
+            host.addChild(controller)
+            insertSubview(controller.view, at: 0)
+            controller.view.frame = bounds
+            controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            controller.didMove(toParent: host)
+        }
+        fullscreenContainer = nil
     }
 #endif
 
@@ -385,6 +447,11 @@ final class PlayerPane: UIView {
         #if MODERN
         vodStartWorkItem?.cancel()
         vodStartWorkItem = nil
+        if let container = fullscreenContainer {
+            container.dismiss(animated: false) { [weak self] in
+                self?.restoreInlinePlayer()
+            }
+        }
         #endif
 
         currentItem = item
@@ -619,6 +686,11 @@ final class PlayerPane: UIView {
         #if MODERN
         vodStartWorkItem?.cancel()
         vodStartWorkItem = nil
+        if let container = fullscreenContainer {
+            container.dismiss(animated: false) { [weak self] in
+                self?.restoreInlinePlayer()
+            }
+        }
         #endif
         titleLabel.text = ""
         subtitleLabel.text = ""
@@ -797,6 +869,36 @@ final class PlayerPane: UIView {
         try? session.setActive(true)
     }
 
+    @objc private func audioSessionInterrupted(_ note: Notification) {
+        guard let info = note.userInfo,
+              let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+              let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+        switch type {
+        case .began:
+            guard currentItem != nil, !vlcPresented else { return }
+            saveProgress(force: true)
+            player.pause()
+            updatePlayPauseButton()
+        case .ended:
+            if currentItem != nil, !vlcPresented {
+                activateAudioSession()
+            }
+        @unknown default:
+            break
+        }
+    }
+
+    @objc private func audioRouteChanged(_ note: Notification) {
+        guard let info = note.userInfo,
+              let raw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+              let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+              reason == .oldDeviceUnavailable,
+              currentItem != nil, !vlcPresented else { return }
+        saveProgress(force: true)
+        player.pause()
+        updatePlayPauseButton()
+    }
+
     // MARK: - Seek actions
 
     @objc private func playPauseTapped() {
@@ -883,6 +985,9 @@ final class PlayerPane: UIView {
         favoriteButton.setTitleColor(favorite ? Theme.accent : Theme.textSecondary, for: .normal)
         favoriteButton.isHidden = currentItem == nil
         tracksButton.isHidden = currentItem == nil
+#if MODERN
+        fullscreenButton.isHidden = currentItem == nil
+#endif
     }
 
     @objc private func toggleFavorite() {
@@ -990,3 +1095,20 @@ final class PlayerPane: UIView {
         host.present(alert, animated: true, completion: nil)
     }
 }
+
+#if MODERN
+private final class FullscreenPlayerViewController: UIViewController {
+    var onDisappear: (() -> Void)?
+
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        return .lightContent
+    }
+
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed {
+            onDisappear?()
+        }
+    }
+}
+#endif

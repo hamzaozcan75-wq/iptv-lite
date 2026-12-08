@@ -51,7 +51,11 @@ final class AboutViewController: UIViewController {
         icon.translatesAutoresizingMaskIntoConstraints = false
 
         let name = makeLabel("IPTV Lite", size: 23, weight: .bold)
+#if MODERN
+        let subtitle = makeLabel("iPhone ve iPad için hafif IPTV oynatıcı", size: 12, color: Theme.textSecondary)
+#else
         let subtitle = makeLabel("iPad için hafif IPTV oynatıcı", size: 12, color: Theme.textSecondary)
+#endif
         let versionLabel = makeLabel("Sürüm \(version) (\(build))", size: 11, color: Theme.textFaint)
         let info = UIStackView(arrangedSubviews: [name, subtitle, versionLabel])
         info.axis = .vertical
@@ -86,11 +90,19 @@ final class AboutViewController: UIViewController {
         stack.addArrangedSubview(card(title: "BU SÜRÜMDE",
                                       body: "• M3U ve Xtream hesapları\n• Canlı TV, film ve dizi listeleri\n• Sunucudan gelen kategori adları ve sırası\n• Adlandırılabilir çoklu favori listeleri\n• İzlemeye devam etme\n• Gömülü güncel video/ses çözücüleri\n• Ses ve altyazı parçası seçimi\n• Tam ekran ve desteklendiği yerde PiP\n• Uygulama içinde YouTube sayfası"))
 
+#if MODERN
+        stack.addArrangedSubview(card(title: "CİHAZ UYUMLULUĞU",
+                                      body: "Bu sürüm iOS 18 ve üzeri iPhone ve iPad cihazlar için hazırlandı. Uyumlu yayınlar Apple AVPlayer ile doğrudan açılır. MKV, AVI, WMV, FLV, HEVC ve ilerlemeli MPEG-TS gibi biçimler için uygulamanın içine gömülü güncel libVLC/FFmpeg motoru otomatik devreye girer; ayrıca VLC uygulaması kurmak gerekmez."))
+
+        stack.addArrangedSubview(card(title: "YOUTUBE",
+                                      body: "YouTube sekmesi, uygulamanın içinde m.youtube.com sayfasını WebKit ile açar. Oturum, arama, abonelikler ve oynatma listeleri YouTube üzerinden yönetilir. Arka planda ses devam eder ve çok sesli videolarda Ses menüsünden parça seçilebilir."))
+#else
         stack.addArrangedSubview(card(title: "CİHAZ UYUMLULUĞU",
                                       body: "Bu sürüm iPad Air 1. nesil ve iOS 12.5.x için hazırlandı. Uyumlu yayınlar Apple AVPlayer ile oynatılır. HLS (.m3u8) ve iPad'in desteklediği MP4 aileleri doğrudan açılır. MKV, AVI, WMV, FLV, HEVC ve ilerlemeli MPEG-TS gibi biçimler için uygulamanın içine gömülü güncel libVLC/FFmpeg motoru otomatik devreye girer; ayrıca VLC uygulaması kurmak gerekmez."))
 
         stack.addArrangedSubview(card(title: "YOUTUBE",
                                       body: "YouTube sekmesi, uygulamanın içinde m.youtube.com sayfasını WebKit ile açar. Oturum, arama, abonelikler ve oynatma listeleri YouTube üzerinden yönetilir. YouTube'un iOS 12 tarayıcı desteğini sonlandırması hâlinde sayfa veya video oynatma çalışmayabilir; bu durum uygulama güncellemesiyle değil YouTube tarafındaki değişiklikle ilgilidir."))
+#endif
 
         stack.addArrangedSubview(card(title: "KULLANIM SÖZLEŞMESİ",
                                       body: legalText))

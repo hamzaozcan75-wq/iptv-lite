@@ -6,6 +6,11 @@ on:
     paths:
       - 'android/**'
       - '.github/workflows/build-apk.yml'
+  pull_request:
+    branches: [main, master, android]
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -23,6 +28,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
