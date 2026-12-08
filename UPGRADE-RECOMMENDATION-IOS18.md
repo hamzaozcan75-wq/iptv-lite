@@ -176,3 +176,17 @@ aktif oynatma kaynağı olarak kalıyor. İstenen davranış: oynatma otomatik o
 ### 9.3 Kabul Kriterleri
 
 - `APaVrMMzoN8` gibi çok sesli video → Ses menüsünden parça seç → oynatma konumu korunarak geçer.
+
+## 10. iOS 12 ve iOS 18+ Kaynak Dosyalarının Ayırma Kararı
+
+### 10.1 Durum
+
+- **Mevcut:** Tek `IPTVLite/` kaynak seti + `#if MODERN` derleme koşulu ile iOS 12 ve iOS 18+ davranışları aynı kaynak üzerinden ayırt ediliyor.
+
+### 10.2 Karar / Plan
+
+- **Şart:** iOS 12'ye özel (veya iOS 18+ dışında) yeni bir işlem gerektiğinde kaynak dosyalarının **ayrılması** gerekirse:
+  - iOS 12 hedefi: ayrı kaynak klasörü (ör. `IPTVLite12/`)
+  - iOS 18+ hedefi: ayrı kaynak klasörü (ör. `IPTVLiteModern/`)
+- **Alternatif:** Mevcut `#if MODERN` deseni korunur; yeni iOS 12'ye özel değişiklikler yalnızca iOS 12 yoluyla (veya koşul üzerinden) eklenebilir.
+- **Uyumluluk:** İki hedef aynı bundle ID altında (`com.hamzaozcan.iptvlite`) dağıtılır; kaynak ayrımı yeni sürümlerde veri kaybı olmadan yapılabilir.
