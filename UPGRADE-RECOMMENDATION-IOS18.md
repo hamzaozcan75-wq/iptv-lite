@@ -97,3 +97,41 @@ Yükseltme sonrası şu kontroller önerilir:
 - **iOS 12 cihaz:** `IPTVLite` kullanılır; minimum iOS 12.0, 60.000 liste sınırı, otomatik güncelleme.
 - İki sürüm aynı kaynak üzerinden, `#if MODERN` ile ayırt edilir.
 - Kullanıcı yükseltmesi veri kaybı olmadan yapılabilir (aynı bundle ID).
+
+## 7. Telefon / Görüşme (İletişim) Kullanımı Sırasında Oynatma Durdurma
+
+### 7.1 Talep
+
+iOS 18+ (`IPTVLiteModern`) YouTube sekmesi açık iken **telefon ile / kulaklık (intercom) iletişim** kullanılıyor
+(telefon görüşmesi, hands-free konuşma) durumunda YouTube oynatması **oynamaya devam ediyor** ve uygulamanın
+aktif oynatma kaynağı olarak kalıyor. İstenen davranış: oynatma otomatik olarak durdurulmalı.
+
+### 7.2 Önerilen Çözüm
+
+`AVAudioSession.interruptionNotification` bildiriminde:
+
+- `InterruptionType.began` → **aktif oynatma kaynağı otomatik durdurulur**
+  - Web (YouTube sekmesi): `YouTubeViewController.pausePlayback()`
+  - Mevcut `observeAudioSession()` yalnızca `.ended` + `didBecomeActive` + `didEnterBackground`
+    dinliyor; `.began` handler'ı eklenmeli.
+- `InterruptionType.ended` → ses oturumu yeniden etkinleştirilir
+  - `activateAudioSession()` + gerekirse `resumeBackgroundPlayback()`.
+
+### 7.3 Uygulama Planı
+
+1. **`YouTubeViewController.swift`** — `observeAudioSession()` içine `.began` handler'ı:
+   - `wasPlayingBeforeInterruption` bayrağı ile oynatılıp oynatılmadığını işaretle.
+   - `pausePlayback()` çağır (WebView `__iptvUserPaused` + `pauseAllMediaPlayback`).
+2. **`YouTubeNativePlayerViewController.swift`** — `observeNotifications()` içine:
+   - `.began` → native iki-player (`videoPlayer`/`audioPlayer`) durdur.
+   - `.ended` → `activateAudioSession()` + isteğe bağlı devam.
+3. **`PlayerPane.swift`** — aktif IPTV oynatma kaynağı varsa aynı interruption mantığı;
+   tek aktif kaynak kuralı (`.pausePlayback` / `.iptvPlaybackStarted`) köprüsü korunur.
+4. **CI / paketleme:** GitHub Actions (`build-ipa.yml`) modern scheme ile yeniden IPA üret.
+5. **Cihaz testi:** telefon / intercom başlat → YouTube otomatik durur; bitir → ses oturumu kurulur.
+
+### 7.4 Kabul Kriterleri
+
+- Telefon görüşmesi / intercom sırasında YouTube sekmesinde oynatma durur.
+- İkinci oynatma kaynağı (IPTV) aktifse tek aktif kaynak kuralı bozulmaz.
+- Konuşma bitiminde uygulama otomatik oynatıma geçmez; kullanıcı YouTube'da oynat'a basarsa devam eder.
