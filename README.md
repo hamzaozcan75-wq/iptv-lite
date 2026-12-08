@@ -35,10 +35,10 @@ Kurulum adımları: iOS 12 için `KURULUM.md`, iOS 18+ iPhone/iPad için `KURULU
 - Canlı yayınlarda bağlantı koptuğunda artan bekleme süresiyle otomatik yeniden bağlanma.
 - Film ve bölümlerde sürüklenebilir arama çubuğu, ±10 saniye ileri/geri alma; dahili oynatıcıda da aynı kontroller.
 - Yayında gömülü ses ve altyazı parçalarını seçme (AVPlayer ve dahili oynatıcı).
-- YouTube sesinin sessiz anahtardan etkilenmemesi ve arka plandan dönüşte sesin devam etmesi.
+- YouTube'un arka planda çalmaya devam etmesi (PiP açık veya kapalıyken) ve çok ses parçalı videolarda **Ses** menüsünden parça seçimi.
 - Xtream dizilerinde sezon/bölüm listesi.
 - M3U listesi ve Xtream katalogları için yerel önbellek. Güncel sürümde liste açılışta önbellekten anında gösterilir; ağ isteği yalnızca **Güncelle** ile yapılır ve başarılı güncellemenin zamanı kategori başlığındaki **Son güncelleme** satırında görünür.
-- Uygulama içinde YouTube sekmesi (WKWebView), son sayfayı hatırlama, geri/ileri/ana sayfa/yenileme ve Safari'de açma.
+- Uygulama içinde YouTube sekmesi (WKWebView), son sayfayı hatırlama, geri/ileri/ana sayfa/yenileme ve Safari'de açma. IPTV oynatması ile YouTube oynatması aynı anda çalışmaz; biri başlayınca diğeri durur.
 - Hesaplar ekranında gömülü "Hakkında", kullanım sözleşmesi ve bileşen bilgileri.
 
 ## Hızlı kurulum: GitHub Actions ile imzasız IPA
@@ -137,6 +137,8 @@ xcodebuild \
 │  ├─ VLCPlayerViewController.swift# VLC motoru, tam ekran, arama, yeniden bağlanma
 │  ├─ TrackPickerViewController.swift
 │  ├─ YouTubeViewController.swift  # WKWebView YouTube sayfası
+│  ├─ YouTubeStreamService.swift   # YouTube ses/video akış çözümleyici
+│  ├─ YouTubeNativePlayerViewController.swift # Çok sesli yerel oynatıcı
 │  ├─ AboutViewController.swift    # Hakkında, sözleşme, bileşenler
 │  ├─ MediaCell.swift
 │  ├─ Theme.swift
@@ -163,10 +165,18 @@ HTTP yayınları için `NSAppTransportSecurity` izinleri açıktır. Bu, yalnız
 
 ## YouTube sekmesi
 
-YouTube, uygulama içinde `https://m.youtube.com/` adresini `WKWebView` ile açar. Windows uygulamasındaki gibi kalıcı oturum kullanılır; son ziyaret edilen YouTube sayfası hatırlanır. Sekme değiştirildiğinde IPTV sesi ile YouTube sesinin aynı anda çalmaması için oynatma duraklatılır.
+YouTube, uygulama içinde `https://m.youtube.com/` adresini `WKWebView` ile açar. Windows uygulamasındaki gibi kalıcı oturum kullanılır; son ziyaret edilen YouTube sayfası hatırlanır.
+
+Oynatma davranışı:
+
+- YouTube sesi uygulama arka plana geçtiğinde de devam eder; PiP penceresi açık olsun veya olmasın aynı şekilde çalışır.
+- Aynı anda tek oynatma etkindir. IPTV yayını başlatıldığında YouTube durur; YouTube'da oynatma başladığında açık IPTV yayını durur.
+- Sekme değiştirmek YouTube oynatmasını durdurmaz; yalnızca IPTV tarafındaki oynatma duraklatılır.
+- Oynatıcıdaki **Ses** düğmesi, videonun sunduğu ses parçalarını (örneğin Türkçe, İngilizce, Korece orijinal) listeler ve seçilen parçayı oynatma konumu korunarak uygular. iOS 13 ve sonrasında bu işlem YouTube'un kendi oynatıcısında yapılır. iOS 12'de YouTube'un tarayıcı oynatıcısı çoklu ses motorunu (MSE) desteklemediği için seçilen dil, konum korunarak uygulamanın yerel oynatıcısında açılır; Safari'ye geçmek gerekmez. Tek parçalı videolarda **Sesi aç / Sesi kapat** seçeneği gösterilir.
 
 iOS 12 WebKit, YouTube'un güncel tarayıcı gereksinimlerini karşılamayabilir. YouTube tarafından "tarayıcınız desteklenmiyor" mesajı gösterilirse:
 
+- Çok ses parçalı videolarda **Ses** düğmesi Safari'ye ihtiyaç duymadan çalışır; seçilen dil yerel oynatıcıda açılır.
 - **Safari** düğmesiyle sayfayı Safari'de açmayı deneyin.
 - YouTube uygulamasını ayrıca kurmayı deneyin.
 - Bu durum uygulama güncellemesiyle değil, YouTube'un iOS 12 tarayıcı desteğiyle ilgilidir.

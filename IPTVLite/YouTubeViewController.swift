@@ -1,6 +1,8 @@
 import UIKit
 import WebKit
 import AVFoundation
+import Darwin
+import ObjectiveC
 
 final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     private let homeURL = URL(string: "https://m.youtube.com/")!
@@ -27,6 +29,7 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
             configuration.mediaTypesRequiringUserActionForPlayback = []
         }
         configuration.preferences.javaScriptEnabled = true
+        self.enableMediaSource(in: configuration.preferences)
         configuration.websiteDataStore = .default()
         configuration.userContentController.add(messageProxy, name: playbackMessageHandler)
         configuration.userContentController.addUserScript(
@@ -86,6 +89,7 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
     private var backgroundObserver: NSObjectProtocol?
     private var audioItem: UIBarButtonItem!
     private lazy var messageProxy = WeakScriptMessageHandler(self)
+    private var isFetchingNativeTracks = false
 
     private let playbackMessageHandler = "iptvPlayback"
 
@@ -191,6 +195,14 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
         var v = document.querySelector('video');
         var muted = v ? !!v.muted : false;
         var playing = v ? !v.paused : false;
+        var mse = false, mseVideo = false, mseAudio = false;
+        try {
+          mse = (typeof MediaSource !== 'undefined');
+          if (mse && MediaSource.isTypeSupported) {
+            mseAudio = MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.40.2"');
+            mseVideo = MediaSource.isTypeSupported('video/mp4; codecs="avc1.42E01E"');
+          }
+        } catch (e) {}
         if (p) {
           var tracks = p.getAvailableAudioTracks() || [];
           var current = null;
@@ -205,7 +217,8 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
             out.push({index: i, name: audioTrackName(tracks[i]) || ('Ses ' + (i + 1)),
                       selected: selected});
           }
-          return JSON.stringify({mode: 'player', tracks: out, muted: muted, playing: playing});
+          return JSON.stringify({mode: 'player', tracks: out, muted: muted, playing: playing,
+                                 mse: mse, mseVideo: mseVideo, mseAudio: mseAudio});
         }
         if (v && v.audioTracks && v.audioTracks.length) {
           var native = [];
@@ -214,11 +227,14 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
             native.push({index: j, name: t.label || t.language || ('Ses ' + (j + 1)),
                          selected: !!t.enabled});
           }
-          return JSON.stringify({mode: 'native', tracks: native, muted: muted, playing: playing});
+          return JSON.stringify({mode: 'native', tracks: native, muted: muted, playing: playing,
+                                 mse: mse, mseVideo: mseVideo, mseAudio: mseAudio});
         }
-        return JSON.stringify({mode: 'none', tracks: [], muted: muted, playing: playing});
+        return JSON.stringify({mode: 'none', tracks: [], muted: muted, playing: playing,
+                               mse: mse, mseVideo: mseVideo, mseAudio: mseAudio});
       } catch (e) {
-        return JSON.stringify({mode: 'error', tracks: [], reason: String(e)});
+        return JSON.stringify({mode: 'error', tracks: [], reason: String(e), mse: false,
+                               mseVideo: false, mseAudio: false});
       }
     })();
     """
@@ -376,6 +392,39 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
                 // element on backgrounding; resume it once.
                 self?.resumeBackgroundPlayback()
             }
+    }
+
+    // MARK: - Media source
+
+    /// YouTube only exposes its dubbed audio tracks through adaptive streaming
+    /// (Media Source Extensions). WebKit keeps MSE turned off for WKWebView on
+    /// iOS by default, so the mobile page falls back to a single progressive
+    /// stream and `getAvailableAudioTracks` stays empty. Enabling the private
+    /// preference before the web view is created makes YouTube use the same
+    /// adaptive streams it uses in Safari, which is what makes the track
+    /// picker work on older iOS releases. Both the Objective-C selector and the
+    /// C API are guarded because the symbol is absent on some iOS versions.
+    private func enableMediaSource(in preferences: WKPreferences) {
+        guard ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 15 else { return }
+
+        // Preferred: the C entry point that WebKit exports. It is the same
+        // switch the private selector toggles, so it reaches the preference
+        // before the web view has created its process pool.
+        typealias CSetter = @convention(c) (UnsafeRawPointer, Bool) -> Void
+        if let symbol = dlsym(RTLD_DEFAULT, "WKPreferencesSetMediaSourceEnabled") {
+            let setter = unsafeBitCast(symbol, to: CSetter.self)
+            setter(Unmanaged.passUnretained(preferences).toOpaque(), true)
+            return
+        }
+
+        // Fallback: call the Objective-C setter directly. KVC cannot be used
+        // here because the accessor starts with an underscore and a missing
+        // key would raise an exception instead of failing quietly.
+        let selector = NSSelectorFromString("_setMediaSourceEnabled:")
+        guard let method = class_getInstanceMethod(WKPreferences.self, selector) else { return }
+        typealias ObjCSetter = @convention(c) (UnsafeRawPointer, Selector, Bool) -> Void
+        let implementation = unsafeBitCast(method_getImplementation(method), to: ObjCSetter.self)
+        implementation(Unmanaged.passUnretained(preferences).toOpaque(), selector, true)
     }
 
     // MARK: - Layout
@@ -617,20 +666,168 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
                     self.showAudioMessage("Ses parçaları okunamadı.")
                     return
                 }
-                self.presentAudioOptions(payload)
+                let tracks = payload["tracks"] as? [[String: Any]] ?? []
+                let mse = payload["mse"] as? Bool ?? false
+                // Without Media Source Extensions the web player can only
+                // report the one progressive audio stream, so the dubbed
+                // languages have to come from the native resolver.
+                if tracks.count <= 1 && !mse && self.currentVideoID() != nil {
+                    self.fetchNativeAudioOptions(payload: payload)
+                } else {
+                    self.presentAudioOptions(payload)
+                }
             }
         }
     }
 
-    private func presentAudioOptions(_ payload: [String: Any]) {
+    /// iOS 12 has no Media Source Extensions, so YouTube's web player can only
+    /// report a single progressive audio track. This fallback resolves the
+    /// separate dubbed streams and lets the user pick one in the native player.
+    private func fetchNativeAudioOptions(payload: [String: Any]) {
+        guard !isFetchingNativeTracks else { return }
+        guard let videoID = currentVideoID() else {
+            presentAudioOptions(payload, extraMessage: "Bu sayfada oynatılan bir video bulunamadı.")
+            return
+        }
+
+        isFetchingNativeTracks = true
+        audioItem.isEnabled = false
+
+        let loading = UIAlertController(title: "Ses",
+                                        message: "YouTube ses parçaları alınıyor…",
+                                        preferredStyle: .alert)
+        present(loading, animated: true, completion: nil)
+
+        currentPlaybackTime { [weak self] time in
+            guard let self = self else { return }
+            YouTubeStreamService.shared.load(videoID: videoID) { result in
+                DispatchQueue.main.async {
+                    self.isFetchingNativeTracks = false
+                    self.audioItem.isEnabled = true
+                    let finish = {
+                        switch result {
+                        case .success(let info):
+                            self.presentNativeAudioOptions(info: info,
+                                                           startTime: time,
+                                                           payload: payload)
+                        case .failure(let error):
+                            let text = (error as? LocalizedError)?.errorDescription
+                                ?? error.localizedDescription
+                            self.presentAudioOptions(payload, extraMessage: text)
+                        }
+                    }
+                    if loading.presentingViewController != nil {
+                        loading.dismiss(animated: true, completion: finish)
+                    } else {
+                        finish()
+                    }
+                }
+            }
+        }
+    }
+
+    private func presentNativeAudioOptions(info: YouTubeStreamInfo,
+                                           startTime: TimeInterval,
+                                           payload: [String: Any]) {
+        guard info.audioTracks.count > 1 else {
+            presentAudioOptions(payload, extraMessage: "Bu videoda tek ses parçası var.")
+            return
+        }
+
+        let sheet = UIAlertController(
+            title: "Ses",
+            message: "iOS 12'de YouTube'un kendi oynatıcısı çoklu sesi " +
+                "desteklemiyor. Seçtiğiniz dil yerel oynatıcıda açılır.",
+            preferredStyle: .actionSheet)
+        for track in info.audioTracks {
+            let title = (track.isDefault ? "✓ " : "") + track.name
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                self?.openNativePlayer(info: info, track: track, startTime: startTime)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Vazgeç", style: .cancel, handler: nil))
+        if let popover = sheet.popoverPresentationController {
+            popover.barButtonItem = audioItem
+        }
+        present(sheet, animated: true, completion: nil)
+    }
+
+    private func openNativePlayer(info: YouTubeStreamInfo,
+                                  track: YouTubeAudioTrack,
+                                  startTime: TimeInterval) {
+        pausePlayback()
+        NotificationCenter.default.post(name: .pausePlayback, object: self)
+        let player = YouTubeNativePlayerViewController(info: info,
+                                                       track: track,
+                                                       startTime: startTime)
+        // Let the audio action sheet finish dismissing before the full-screen
+        // native player is presented.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
+            guard let self = self, self.presentedViewController == nil else { return }
+            self.present(player, animated: true, completion: nil)
+        }
+    }
+
+    private func currentVideoID() -> String? {
+        guard let url = webView.url else { return nil }
+        if let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first(where: { $0.name == "v" })?.value,
+           value.count >= 6 {
+            return value
+        }
+        let host = url.host?.lowercased() ?? ""
+        let parts = url.pathComponents.filter { $0 != "/" }
+        if host == "youtu.be" || host.hasSuffix(".youtu.be") {
+            return parts.first
+        }
+        if let index = parts.firstIndex(where: {
+            $0 == "shorts" || $0 == "embed" || $0 == "live" || $0 == "v"
+        }), parts.indices.contains(index + 1) {
+            return parts[index + 1]
+        }
+        return nil
+    }
+
+    private func currentPlaybackTime(completion: @escaping (TimeInterval) -> Void) {
+        let script = """
+        (function(){
+          var v = document.querySelector('video');
+          if (!v) { return 0; }
+          var t = v.currentTime;
+          return (isFinite(t) && t > 0) ? t : 0;
+        })();
+        """
+        webView.evaluateJavaScript(script) { result, _ in
+            let value = (result as? NSNumber)?.doubleValue ?? 0
+            completion(max(0, value))
+        }
+    }
+
+    private func presentAudioOptions(_ payload: [String: Any], extraMessage: String? = nil) {
         let mode = payload["mode"] as? String ?? "none"
         let muted = payload["muted"] as? Bool ?? false
         let tracks = payload["tracks"] as? [[String: Any]] ?? []
+        let mse = payload["mse"] as? Bool ?? false
+        let mseAudio = payload["mseAudio"] as? Bool ?? false
+        let mseVideo = payload["mseVideo"] as? Bool ?? false
+
+        let message: String?
+        if !tracks.isEmpty {
+            message = nil
+        } else if let extraMessage = extraMessage {
+            message = extraMessage
+        } else if !mse {
+            message = "Bu cihazda YouTube çoklu ses motoru (MSE) kapalı. " +
+                "YouTube tek ses akışı kullanıyor."
+        } else if !mseAudio || !mseVideo {
+            message = "Bu cihaz MSE açık olsa da YouTube'un ses/video " +
+                "akışlarını çözemiyor."
+        } else {
+            message = "Bu videoda tek ses parçası var."
+        }
 
         let sheet = UIAlertController(title: "Ses",
-                                      message: mode == "none"
-                                          ? "Bu videoda tek ses parçası var."
-                                          : nil,
+                                      message: message,
                                       preferredStyle: .actionSheet)
         for track in tracks {
             guard let index = track["index"] as? Int else { continue }

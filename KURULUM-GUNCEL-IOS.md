@@ -81,7 +81,7 @@ Profil listede görünmüyorsa IPTV Lite'ı bir kez açıp kapatın ve menüyü 
 6. **iPhone'da** kategori listesi sağ üstteki **Kategoriler** düğmesiyle açılan çekmecededir; bir kategori seçince çekmece kapanır.
 7. **Kitaplık** sekmesi favoriler ve "Devam Et" listesini gösterir.
 8. Favoriler ekranındaki **Listeler** düğmesiyle yeni bir liste oluşturabilir, listeleri yeniden adlandırabilir, silebilir ve favorileri listeler arasında taşıyabilirsiniz.
-9. **YouTube** sekmesi uygulama içi YouTube sayfasını açar.
+9. **YouTube** sekmesi uygulama içi YouTube sayfasını açar. YouTube sesi arka planda da devam eder; IPTV ile YouTube aynı anda çalmaz. Çok ses parçalı videolarda oynatıcıdaki **Ses** düğmesinden dil seçilebilir.
 
 ## 7 gün sonra yeniden imzalama
 

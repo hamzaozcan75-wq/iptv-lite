@@ -81,7 +81,7 @@ Profil listede görünmüyorsa IPTV Lite'ı bir kez açıp kapatın ve menüyü 
 5. Hesabı açarak canlı TV, film ve dizileri görüntüleyin.
 6. **Kitaplık** sekmesi favoriler ve "Devam Et" listesi için kullanılır.
 7. Favoriler ekranındaki **Listeler** düğmesiyle yeni bir liste oluşturabilir, listeleri yeniden adlandırabilir, silebilir ve favorileri listeler arasında taşıyabilirsiniz.
-8. **YouTube** sekmesi uygulama içi YouTube sayfasını açar.
+8. **YouTube** sekmesi uygulama içi YouTube sayfasını açar. YouTube sesi arka planda da devam eder; IPTV ile YouTube aynı anda çalmaz. Çok ses parçalı videolarda oynatıcıdaki **Ses** düğmesinden dil seçilebilir; iOS 12'de seçilen dil, konum korunarak uygulamanın yerel oynatıcısında açılır.
 
 Hesap bilgileri uygulamaya gömülü değildir. Yalnızca sizin eklediğiniz hesaplar iPad'de saklanır.
 
@@ -118,7 +118,7 @@ Bu sürüm, iOS 12'de bilinen `BKSProcessErrorDomain bootstrap-failed` sorununu 
 
 ### YouTube düzgün açılmıyor
 
-iOS 12 eski bir WebKit motoru kullanır. YouTube mobil veya desteklenmeyen tarayıcı sayfası gösterebilir. YouTube sayfasındaki **Safari** düğmesini yedek olarak kullanabilirsiniz.
+iOS 12 eski bir WebKit motoru kullanır. YouTube mobil veya desteklenmeyen tarayıcı sayfası gösterebilir. YouTube sayfasındaki **Safari** düğmesini yedek olarak kullanabilirsiniz. Çok sesli videolarda **Ses** düğmesi Safari'ye ihtiyaç duymadan çalışır.
 
 ### Bir kanal veya film oynamıyor
 
