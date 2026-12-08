@@ -130,10 +130,10 @@ iOS 12 eski bir WebKit motoru kullanır. YouTube mobil veya desteklenmeyen taray
 
 - Dosya: `D:\Iptv\dist\IPTVLite-unsigned.ipa`
 - Paket kimliği: `com.hamzaozcan.iptvlite`
-- Sürüm: `1.0.2 (3)`
-- Boyut: `33.452.752` bayt
+- Sürüm: `1.0.4 (5)`
+- Boyut: `33.507.322` bayt
 - Minimum iOS: `12.0`
 - Mimari: `arm64`
 - Cihaz ailesi: yalnızca iPad
 - Gömülü motor: MobileVLCKit 3.7.5 (libVLC 3.0.24 + FFmpeg 8.1)
-- SHA-256: `c3c37b96c647f9b27c1d215f8d148793a01caafba7de6e1e107461d02fb24e8c`
+- SHA-256: `ef148bb82a03ff65661315cbd2ce56589effd9411d2ddf6d4c4d0a2091d944dd`
