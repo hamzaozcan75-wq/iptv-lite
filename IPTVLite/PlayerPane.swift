@@ -143,15 +143,6 @@ final class PlayerPane: UIView {
         addSubview(statusLabel)
         setupSeekBar()
 
-        #if MODERN
-        NSLayoutConstraint.activate([
-            fullscreenButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
-            fullscreenButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
-            fullscreenButton.widthAnchor.constraint(equalToConstant: 32),
-            fullscreenButton.heightAnchor.constraint(equalToConstant: 32)
-        ])
-        #endif
-
         NSLayoutConstraint.activate([
             topBar.topAnchor.constraint(equalTo: topAnchor),
             topBar.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -171,6 +162,13 @@ final class PlayerPane: UIView {
             tracksButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             tracksButton.widthAnchor.constraint(equalToConstant: 32),
             tracksButton.heightAnchor.constraint(equalToConstant: 32),
+
+#if MODERN
+            fullscreenButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            fullscreenButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            fullscreenButton.widthAnchor.constraint(equalToConstant: 32),
+            fullscreenButton.heightAnchor.constraint(equalToConstant: 32),
+#endif
 
             emptyLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -315,11 +313,7 @@ final class PlayerPane: UIView {
         controller.view.frame = bounds
     }
 
-    // MARK: - Fullscreen
-
 #if MODERN
-    private var fullscreenContainer: UIViewController?
-
     @objc private func fullscreenTapped() {
         presentFullscreen()
     }
