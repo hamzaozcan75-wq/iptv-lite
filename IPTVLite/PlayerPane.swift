@@ -11,6 +11,9 @@ final class PlayerPane: UIView {
     private let subtitleLabel = makeLabel("", size: 11, color: Theme.textSecondary)
     private let favoriteButton = UIButton(type: .system)
     private let tracksButton = UIButton(type: .system)
+#if MODERN
+    private let fullscreenButton = UIButton(type: .system)
+#endif
     private let emptyLabel = makeLabel("Bir kanal, film veya dizi seçin", size: 14, color: Theme.textFaint)
     private let spinner = UIActivityIndicatorView(style: .whiteLarge)
     private let statusLabel = makeLabel("", size: 12, color: Theme.textSecondary)
@@ -111,6 +114,14 @@ final class PlayerPane: UIView {
         tracksButton.addTarget(self, action: #selector(showTracks), for: .touchUpInside)
         tracksButton.translatesAutoresizingMaskIntoConstraints = false
 
+#if MODERN
+        fullscreenButton.setTitle("Tam Ekran", for: .normal)
+        fullscreenButton.setTitleColor(.white, for: .normal)
+        fullscreenButton.titleLabel?.font = Theme.font(15, weight: .semibold)
+        fullscreenButton.addTarget(self, action: #selector(fullscreenTapped), for: .touchUpInside)
+        fullscreenButton.translatesAutoresizingMaskIntoConstraints = false
+#endif
+
         emptyLabel.textAlignment = .center
         emptyLabel.numberOfLines = 2
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -151,6 +162,13 @@ final class PlayerPane: UIView {
             tracksButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             tracksButton.widthAnchor.constraint(equalToConstant: 32),
             tracksButton.heightAnchor.constraint(equalToConstant: 32),
+
+#if MODERN
+            fullscreenButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            fullscreenButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            fullscreenButton.widthAnchor.constraint(equalToConstant: 32),
+            fullscreenButton.heightAnchor.constraint(equalToConstant: 32),
+#endif
 
             emptyLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -294,6 +312,51 @@ final class PlayerPane: UIView {
         super.layoutSubviews()
         controller.view.frame = bounds
     }
+
+    // MARK: - Fullscreen
+
+#if MODERN
+    private var fullscreenContainer: UIViewController?
+
+    @objc private func fullscreenTapped() {
+        presentFullscreen()
+    }
+
+    private func presentFullscreen() {
+        guard let host = host, host.presentedViewController == nil else { return }
+        let container = UIViewController()
+        container.modalPresentationStyle = .fullScreen
+        container.view.backgroundColor = .black
+        controller.view.frame = container.view.bounds
+        controller.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        container.addChild(controller)
+        container.view.addSubview(controller.view)
+        controller.didMove(toParent: container)
+
+        let closeButton = UIButton(type: .system)
+        closeButton.setTitle("✕", for: .normal)
+        closeButton.setTitleColor(.white, for: .normal)
+        closeButton.titleLabel?.font = Theme.font(15, weight: .semibold)
+        closeButton.addTarget(self, action: #selector(closeFullscreen), for: .touchUpInside)
+        closeButton.translatesAutoresizingMaskIntoConstraints = false
+        container.view.addSubview(closeButton)
+        NSLayoutConstraint.activate([
+            closeButton.topAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.topAnchor, constant: 8),
+            closeButton.trailingAnchor.constraint(equalTo: container.view.safeAreaLayoutGuide.trailingAnchor, constant: -8),
+            closeButton.widthAnchor.constraint(equalToConstant: 36),
+            closeButton.heightAnchor.constraint(equalToConstant: 36)
+        ])
+
+        fullscreenContainer = container
+        host.present(container, animated: true, completion: nil)
+    }
+
+    @objc private func closeFullscreen() {
+        fullscreenContainer?.dismiss(animated: true) { [weak self] in
+            self?.fullscreenContainer = nil
+        }
+    }
+#endif
 
     // MARK: - Playback
 
