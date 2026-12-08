@@ -167,15 +167,15 @@ aktif oynatma kaynağı olarak kalıyor. İstenen davranış: oynatma otomatik o
 **YouTube sekmesi: ses parçacığı değişimi** (`APaVrMMzoN8` gibi çok sesli videolar).
 **18+ iOS:** Güncel (Safari tabanlı) WebKit kullanılıyorsa ses parçacıkları seçilebilir mi?
 
-### 9.2 Durum / Öneri
+### 9.2 Güncel Durum / Öneri
 
-- iOS 13+ WebKit, YouTube internal player API'sini (`getAvailableAudioTracks` / `getAudioTrack` / `setAudioTrack`) destekler.
-- Uygulama bu yolu `mode = 'player'` ile kullanır; iOS 18+ güncel WebKit bu path'i desteklediği için çok sesli videolarda ses parçacığı seçilebilir.
-- Native fallback (iOS 12 iki-player) yalnızca iOS 12 için gerekliydi; iOS 18+ için **gerekmediği** anlamına gelir.
+- **iOS 18+:** Ses parçacığı geçişine **gerek yok** — artık ek bir işlem gerekmiyor (geçiş zaten güncel WebKit ile çalışıyor / ihtiyaç duyulmuyor).
+- **iOS 12:** Ses parçaları bölümünde **hata var** → bu hata **düzeltilmeli**.
 
 ### 9.3 Kabul Kriterleri
 
-- `APaVrMMzoN8` gibi çok sesli video → Ses menüsünden parça seç → oynatma konumu korunarak geçer.
+- iOS 12: ses parçaları bölümünde hata düzeltildi.
+- iOS 18+: ses parçacığı geçişine gerek yok.
 
 ## 10. iOS 12 ve iOS 18+ Kaynak Dosyalarının Ayırma Kararı
 
