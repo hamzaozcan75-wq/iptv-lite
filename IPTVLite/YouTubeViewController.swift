@@ -672,7 +672,7 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
                 // Without Media Source Extensions the web player can only
                 // report the one progressive audio stream, so the dubbed
                 // languages have to come from the native resolver.
-                if (tracks.isEmpty || tracks.count <= 1) && self.currentVideoID() != nil {
+                if tracks.count <= 1 && !mse && self.currentVideoID() != nil {
                     self.fetchNativeAudioOptions(payload: payload)
                 } else {
                     self.presentAudioOptions(payload)
