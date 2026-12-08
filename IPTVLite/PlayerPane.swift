@@ -13,6 +13,7 @@ final class PlayerPane: UIView {
     private let tracksButton = UIButton(type: .system)
 #if MODERN
     private let fullscreenButton = UIButton(type: .system)
+    private var fullscreenContainer: UIViewController?
 #endif
     private let emptyLabel = makeLabel("Bir kanal, film veya dizi seçin", size: 14, color: Theme.textFaint)
     private let spinner = UIActivityIndicatorView(style: .whiteLarge)
