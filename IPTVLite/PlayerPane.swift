@@ -11,6 +11,7 @@ final class PlayerPane: UIView {
     private let subtitleLabel = makeLabel("", size: 11, color: Theme.textSecondary)
     private let favoriteButton = UIButton(type: .system)
     private let tracksButton = UIButton(type: .system)
+    private let fullscreenButton = UIButton(type: .system)
     private let emptyLabel = makeLabel("Bir kanal, film veya dizi seçin", size: 14, color: Theme.textFaint)
     private let spinner = UIActivityIndicatorView(style: .whiteLarge)
     private let statusLabel = makeLabel("", size: 12, color: Theme.textSecondary)
@@ -111,6 +112,12 @@ final class PlayerPane: UIView {
         tracksButton.addTarget(self, action: #selector(showTracks), for: .touchUpInside)
         tracksButton.translatesAutoresizingMaskIntoConstraints = false
 
+        fullscreenButton.setTitle("Tam Ekran", for: .normal)
+        fullscreenButton.setTitleColor(.white, for: .normal)
+        fullscreenButton.titleLabel?.font = Theme.font(15, weight: .semibold)
+        fullscreenButton.addTarget(self, action: #selector(fullscreenTapped), for: .touchUpInside)
+        fullscreenButton.translatesAutoresizingMaskIntoConstraints = false
+
         emptyLabel.textAlignment = .center
         emptyLabel.numberOfLines = 2
         emptyLabel.translatesAutoresizingMaskIntoConstraints = false
@@ -151,6 +158,11 @@ final class PlayerPane: UIView {
             tracksButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
             tracksButton.widthAnchor.constraint(equalToConstant: 32),
             tracksButton.heightAnchor.constraint(equalToConstant: 32),
+
+            fullscreenButton.trailingAnchor.constraint(equalTo: topBar.trailingAnchor, constant: -12),
+            fullscreenButton.centerYAnchor.constraint(equalTo: topBar.centerYAnchor),
+            fullscreenButton.widthAnchor.constraint(equalToConstant: 32),
+            fullscreenButton.heightAnchor.constraint(equalToConstant: 32),
 
             emptyLabel.centerXAnchor.constraint(equalTo: centerXAnchor),
             emptyLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -288,6 +300,23 @@ final class PlayerPane: UIView {
         insertSubview(controller.view, at: 0)
         controller.view.frame = bounds
         controller.didMove(toParent: parent)
+    }
+
+    // MARK: - Fullscreen
+
+    @objc private func fullscreenTapped() {
+        presentFullscreen()
+    }
+
+    private func presentFullscreen() {
+        guard let host = host, host.presentedViewController == nil else { return }
+        controller.modalPresentationStyle = .fullScreen
+        host.present(controller, animated: true, completion: nil)
+    }
+
+    private func dismissFullscreen() {
+        guard let host = host, host.presentedViewController != nil else { return }
+        host.dismiss(animated: true, completion: nil)
     }
 
     override func layoutSubviews() {
