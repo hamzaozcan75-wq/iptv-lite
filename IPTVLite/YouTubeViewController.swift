@@ -669,7 +669,18 @@ final class YouTubeViewController: UIViewController, WKNavigationDelegate, WKUID
             if (!p || typeof p.setAudioTrack !== 'function') { return 'no'; }
             var tracks = p.getAvailableAudioTracks() || [];
             if (\(index) < 0 || \(index) >= tracks.length) { return 'no'; }
-            p.setAudioTrack(tracks[\(index)]);
+            var v = document.querySelector('video');
+            var time = 0;
+            try {
+              time = (typeof p.getCurrentTime === 'function')
+                ? p.getCurrentTime() : (v ? v.currentTime : 0);
+            } catch (err) {
+              time = v ? v.currentTime : 0;
+            }
+            if (!isFinite(time) || time < 0) { time = 0; }
+            // Passing the current position keeps the video from restarting
+            // while YouTube rebuilds its audio pipeline.
+            p.setAudioTrack(tracks[\(index)], time);
             return 'ok';
           } catch (e) { return 'no'; }
         })();
