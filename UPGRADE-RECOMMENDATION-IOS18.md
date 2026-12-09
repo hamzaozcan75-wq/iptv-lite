@@ -108,6 +108,11 @@ aktif oynatma kaynağı olarak kalıyor. İstenen davranış: oynatma otomatik o
 
 ### 7.2 Önerilen Çözüm
 
+> **Durum (uygulandı):** `PlayerPane`, `VLCPlayerViewController`,
+> `YouTubeViewController` ve `YouTubeNativePlayerViewController` içine
+> `interruptionNotification` ve `routeChangeNotification` gözlemcileri eklendi.
+> Görüşme bitiminde uygulama kendiliğinden oynatmaya dönmez.
+
 `AVAudioSession.interruptionNotification` bildiriminde:
 
 - `InterruptionType.began` → **aktif oynatma kaynağı otomatik durdurulur**
@@ -144,8 +149,12 @@ aktif oynatma kaynağı olarak kalıyor. İstenen davranış: oynatma otomatik o
 
 ### 8.2 Durum / Öneri
 
-- **IPTV:** Tam ekran **yok**. `PlayerPane` AVPlayerViewController'ı ekrana embed ediyor; fullscreen desteği bulunmuyor.
-- **YouTube:** WKWebView inline player; tam ekran → native full-screen player (`YouTubeNativePlayerViewController`, `.fullScreen` modal + `AVPictureInPictureController`) planı.
+- **IPTV:** **Uygulandı.** `PlayerPane` içindeki **Tam Ekran** düğmesi
+  `FullscreenPlayerViewController` ile AVPlayerViewController'ı sunar; kapatınca
+  oynatıcı inline yerleşime geri taşınır. Çakışan constraint'ler ve eksik
+  `addSubview` düzeltildi.
+- **YouTube:** WKWebView inline player; tam ekran → native full-screen player
+  (`YouTubeNativePlayerViewController`, `.fullScreen` modal + `AVPictureInPictureController`) planı.
 
 ### 8.3 Plan
 
@@ -168,6 +177,11 @@ aktif oynatma kaynağı olarak kalıyor. İstenen davranış: oynatma otomatik o
 **18+ iOS:** Güncel (Safari tabanlı) WebKit kullanılıyorsa ses parçacıkları seçilebilir mi?
 
 ### 9.2 Güncel Durum / Öneri
+
+> **Durum (uygulandı):** iOS 12 tarafında `!mse` kapısı kaldırıldı; web
+> oynatıcı en fazla bir ses parçası bildirdiğinde yerel çözümleyici her durumda
+> devreye giriyor. iOS 18+ tarafında güncel WebKit yeterli olduğu için ek işlem
+> yapılmıyor.
 
 - **iOS 18+:** Ses parçacığı geçişine **gerek yok** — artık ek bir işlem gerekmiyor (geçiş zaten güncel WebKit ile çalışıyor / ihtiyaç duyulmuyor).
 - **iOS 12:** Ses parçaları bölümünde **hata var** → bu hata **düzeltilmeli**.

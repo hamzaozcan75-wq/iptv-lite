@@ -47,6 +47,8 @@ sideload kurulum içindir; ayrıca imzalama işlemi gerekmez.
 - Telefon görüşmesi veya başka medya uygulaması ses odağını aldığında oynatma
   duraklatılır.
 
+Ayrıntılı teknik özellik listesi: `KURULUM-ANDROID-features.md`.
+
 ## Derleme
 
 Gereksinimler: JDK 17, Android SDK 34 ve Gradle 8.7.

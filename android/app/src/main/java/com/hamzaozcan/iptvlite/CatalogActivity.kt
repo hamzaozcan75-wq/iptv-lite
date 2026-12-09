@@ -230,8 +230,8 @@ class CatalogActivity : AppCompatActivity() {
 
         executor.execute {
             try {
-                val categories: List<Category>
-                val items: List<StreamItem>
+                var categories: List<Category> = emptyList()
+                var items: List<StreamItem> = emptyList()
                 if (xtream != null) {
                     try {
                         categories = xtream!!.categories(kind)

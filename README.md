@@ -21,6 +21,10 @@ Aynı kaynaklardan iki uygulama derlenir:
 
 Kurulum adımları: iOS 12 için `KURULUM.md`, iOS 18+ iPhone/iPad için `KURULUM-GUNCEL-IOS.md`. iOS 18+ yükseltme önerileri: `UPGRADE-RECOMMENDATION-IOS18.md`.
 
+## Android sürümü
+
+`android/` klasöründe aynı hesap ve katalog akışını kullanan native bir Android uygulaması bulunur. Oynatıcı önce Media3 ExoPlayer'ı dener; açamadığı yayınlarda uygulamaya gömülü libVLC motoruna geçer. Kurulum ve özellik ayrıntıları: `KURULUM-ANDROID.md` ve `KURULUM-ANDROID-features.md`. APK, **Build Android APK** GitHub Actions iş akışıyla üretilir.
+
 ## Özellikler
 
 - M3U ve Xtream hesapları; ekleme, düzenleme, silme ve sıralama.
