@@ -66,10 +66,12 @@ jobs:
 
       - name: Ensure iOS platform
         run: |
-          # The runner image normally ships with iOS simulator runtimes, but a
-          # missing platform makes ibtool fail with "Platform Not Installed".
-          # Only download when it is really absent, since the download is slow.
-          if ! xcrun simctl list runtimes | grep -q 'iOS '; then
+          # actool needs the simulator runtime that matches this Xcode's
+          # iphonesimulator SDK. The image often ships newer runtimes only
+          # (for example iOS 18.5 while Xcode 16.2 has an iOS 18.2 SDK), and then
+          # actool fails with "No simulator runtime version ... available".
+          IOS_SIM_VERSION="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          if ! xcrun simctl list runtimes | grep -q "iOS ${IOS_SIM_VERSION}"; then
             sudo xcodebuild -downloadPlatform iOS
           fi
           xcrun simctl list runtimes | grep 'iOS ' || true
@@ -113,6 +115,7 @@ jobs:
             -scheme IPTVLite \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
@@ -152,6 +155,7 @@ jobs:
             -scheme IPTVLiteModern \
             -configuration Release \
             -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
             -derivedDataPath build-modern \
             ARCHS=arm64 \
             ONLY_ACTIVE_ARCH=NO \
