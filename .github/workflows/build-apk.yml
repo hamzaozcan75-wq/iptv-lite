@@ -37,12 +37,14 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          api-level: 34
-          ANDROID_BUILD_TOOLS_VERSION: "34.0.0"
+          # SDK'yi en son stabil sürümle ayarla
+          # packages parametresi ile gerekli araçları yükleyeceğiz
+          packages: "platforms;android-34,build-tools;34.0.0"
+          cmdline-tools-version: "10406702"  # En son cmdline tools sürümü
 
-      - name: Install Android SDK packages
+      - name: Install Android SDK packages (extra)
         run: |
-          echo "y" | sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          sdkmanager --install "platforms;android-34" "build-tools;34.0.0"
           yes | sdkmanager --licenses
 
       - name: Set up Gradle
