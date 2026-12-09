@@ -24,8 +24,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout (v5)
+        uses: actions/checkout@v5  # <--- DEĞİŞİKLİK: v4'ten v5'e
 
       - name: Set up JDK 21 (v5)
         uses: actions/setup-java@v5
@@ -37,10 +37,8 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          # SDK'yi en son stabil sürümle ayarla
-          # packages parametresi ile gerekli araçları yükleyeceğiz
           packages: "platforms;android-34,build-tools;34.0.0"
-          cmdline-tools-version: "10406702"  # En son cmdline tools sürümü
+          cmdline-tools-version: "10406702"
 
       - name: Install Android SDK packages (extra)
         run: |
