@@ -23,7 +23,7 @@ Kurulum adımları: iOS 12 için `KURULUM.md`, iOS 18+ iPhone/iPad için `KURULU
 
 ## Android sürümü
 
-`android/` klasöründe aynı hesap ve katalog akışını kullanan native bir Android uygulaması bulunur. Oynatıcı önce Media3 ExoPlayer'ı dener; açamadığı yayınlarda uygulamaya gömülü libVLC motoruna geçer. Kurulum ve özellik ayrıntıları: `KURULUM-ANDROID.md` ve `KURULUM-ANDROID-features.md`. APK, **Build Android APK** GitHub Actions iş akışıyla üretilir.
+`android/` klasöründe aynı hesap ve katalog akışını kullanan native bir Android uygulaması bulunur. Oynatıcı önce Media3 ExoPlayer'ı dener; açamadığı yayınlarda uygulamaya gömülü libVLC motoruna geçer. Kurulum ve özellik ayrıntıları: `KURULUM-ANDROID.md` ve `KURULUM-ANDROID-features.md`. APK, **Build Android APK** GitHub Actions iş akışıyla üretilir. IPA/APK üretimi, ücretsiz runner kurulumu ve ödeme sorunu adımları: `GITHUB-ACTIONS.md`.
 
 ## Özellikler
 

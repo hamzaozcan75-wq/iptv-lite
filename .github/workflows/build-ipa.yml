@@ -3,6 +3,13 @@ name: Build unsigned IPA
 on:
   push:
     branches: [main, master]
+    paths:
+      - 'IPTVLite/**'
+      - 'IPTVLiteModern/**'
+      - 'project.yml'
+      - 'Podfile'
+      - 'Podfile.lock'
+      - '.github/workflows/build-ipa.yml'
   pull_request:
     branches: [main, master]
     paths:
@@ -10,6 +17,7 @@ on:
       - 'IPTVLiteModern/**'
       - 'project.yml'
       - 'Podfile'
+      - 'Podfile.lock'
       - '.github/workflows/build-ipa.yml'
   workflow_dispatch:
     inputs:
@@ -22,14 +30,18 @@ on:
 permissions:
   contents: read
 
+# A new push to the same branch makes the previous run pointless; cancel it so
+# the free macOS minutes are spent on the newest commit only.
+concurrency:
+  group: ipa-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: macos-15
     timeout-minutes: 60
     env:
       XCODE_VERSION: ${{ github.event.inputs.xcode || '16.2' }}
-      SCHEME: IPTVLite
-      APP_NAME: IPTVLite
 
     steps:
       - name: Checkout
@@ -37,23 +49,47 @@ jobs:
 
       - name: Select Xcode
         run: |
-          if [ ! -d "/Applications/Xcode_${XCODE_VERSION}.app" ]; then
-            echo "Xcode ${XCODE_VERSION} is not installed on this runner."
+          REQUESTED="/Applications/Xcode_${XCODE_VERSION}.app"
+          if [ -d "$REQUESTED" ]; then
+            XCODE_APP="$REQUESTED"
+          else
+            echo "::warning::Xcode ${XCODE_VERSION} is not installed on this runner; falling back to the newest Xcode 16.x."
+            XCODE_APP="$(ls -d /Applications/Xcode_16*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+          fi
+          if [ -z "${XCODE_APP:-}" ] || [ ! -d "$XCODE_APP" ]; then
+            echo "No usable Xcode found. Installed:"
             ls -1 /Applications | grep '^Xcode' || true
             exit 1
           fi
-          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
 
-      - name: Install iOS platform
+      - name: Ensure iOS platform
         run: |
-          # macos-15 runner images may ship without the matching iOS simulator
-          # platform files, which makes ibtool fail with "Platform Not Installed".
-          sudo xcodebuild -downloadPlatform iOS
-          xcrun simctl list runtimes || true
+          # The runner image normally ships with iOS simulator runtimes, but a
+          # missing platform makes ibtool fail with "Platform Not Installed".
+          # Only download when it is really absent, since the download is slow.
+          if ! xcrun simctl list runtimes | grep -q 'iOS '; then
+            sudo xcodebuild -downloadPlatform iOS
+          fi
+          xcrun simctl list runtimes | grep 'iOS ' || true
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/Library/Caches/CocoaPods
+            Pods
+          key: pods-${{ runner.os }}-${{ hashFiles('Podfile') }}
+          restore-keys: |
+            pods-${{ runner.os }}-
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: |
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
 
       - name: Generate Xcode project
         run: xcodegen generate --spec project.yml
@@ -64,14 +100,17 @@ jobs:
             gem install cocoapods --no-document
           fi
           pod --version
-          pod install --repo-update
-          ls -la IPTVLite.xcworkspace
+          if ! pod install; then
+            echo "::warning::pod install failed, retrying with --repo-update"
+            pod install --repo-update
+          fi
+          test -d IPTVLite.xcworkspace
 
-      - name: Build unsigned app
+      - name: Build unsigned legacy app (iOS 12 target)
         run: |
           xcodebuild \
             -workspace IPTVLite.xcworkspace \
-            -scheme "$SCHEME" \
+            -scheme IPTVLite \
             -configuration Release \
             -sdk iphoneos \
             -derivedDataPath build \
@@ -83,9 +122,9 @@ jobs:
             CODE_SIGN_ENTITLEMENTS="" \
             build
 
-      - name: Package IPA
+      - name: Package legacy IPA
         run: |
-          APP_PATH="build/Build/Products/Release-iphoneos/${APP_NAME}.app"
+          APP_PATH="build/Build/Products/Release-iphoneos/IPTVLite.app"
           test -d "$APP_PATH"
           test -d "$APP_PATH/Frameworks/MobileVLCKit.framework"
           rm -rf Payload IPTVLite-unsigned.ipa
@@ -98,7 +137,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
           /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist"
 
-      - name: Upload IPA
+      - name: Upload legacy IPA
         uses: actions/upload-artifact@v4
         with:
           name: IPTVLite-unsigned-ipa
@@ -106,7 +145,7 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Build modern unsigned app
+      - name: Build unsigned modern app (iOS 18 target)
         run: |
           xcodebuild \
             -workspace IPTVLite.xcworkspace \
