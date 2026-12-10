@@ -35,6 +35,7 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
+          mkdir -p ~/.android
           echo "y" | sudo ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           yes | sudo ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --sdk_root=${ANDROID_HOME} --licenses
 
@@ -43,14 +44,18 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Build debug APK
+      - name: Build release APK (signed with debug key)
         working-directory: android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: gradle assembleRelease --no-daemon --stacktrace
 
       - name: Collect APK
         shell: bash
         run: |
           mkdir -p dist-android
+          cp android/app/build/outputs/apk/release/app-release-unsigned.apk \
+             dist-android/IPTVLite-1.0.4-android.apk || \
+          cp android/app/build/outputs/apk/release/app-release.apk \
+             dist-android/IPTVLite-1.0.4-android.apk || \
           cp android/app/build/outputs/apk/debug/app-debug.apk \
              dist-android/IPTVLite-1.0.4-android.apk
           sha256sum dist-android/IPTVLite-1.0.4-android.apk \
