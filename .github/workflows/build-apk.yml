@@ -35,7 +35,8 @@ jobs:
 
       - name: Install Android SDK packages
         run: |
-          mkdir -p ~/.android
+          mkdir -p /tmp/.android
+          export HOME=/tmp
           echo "y" | sudo ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --sdk_root=${ANDROID_HOME} "platform-tools" "platforms;android-34" "build-tools;34.0.0"
           yes | sudo ${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager --sdk_root=${ANDROID_HOME} --licenses
 
@@ -48,6 +49,7 @@ jobs:
         working-directory: android
         run: |
           export HOME=/tmp
+          export ANDROID_USER_HOME=/tmp/.android
           gradle assembleDebug --no-daemon --stacktrace
 
       - name: Collect APK
