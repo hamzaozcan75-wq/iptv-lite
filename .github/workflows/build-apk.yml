@@ -32,7 +32,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
 
       - name: Install Android SDK packages
         run: |
@@ -43,7 +42,6 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.7'
-          cache: true
 
       - name: Build debug APK
         working-directory: android
