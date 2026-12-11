@@ -56,6 +56,14 @@ jobs:
           sudo xcode-select -s "$XCODE_APP/Contents/Developer"
           xcodebuild -version
 
+      - name: Ensure iOS platform
+        run: |
+          IOS_SIM_VERSION="$(xcrun --sdk iphonesimulator --show-sdk-version)"
+          if ! xcrun simctl list runtimes | grep -q "iOS ${IOS_SIM_VERSION}"; then
+            sudo xcodebuild -downloadPlatform iOS || true
+          fi
+          xcrun simctl list runtimes | grep 'iOS ' || true
+
       - name: Install XcodeGen
         run: |
           if ! command -v xcodegen >/dev/null 2>&1; then
