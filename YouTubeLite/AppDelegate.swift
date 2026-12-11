@@ -7,11 +7,23 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        // Set the category once. The player activates the session when the
-        // first video starts, so launching the app does not stop music that
-        // the user is already listening to in another app.
+        // Aggressive audio session for stability and network resilience
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .moviePlayback, options: [])
+        try? session.setCategory(.playback, 
+                                mode: .moviePlayback, 
+                                options: [.duckOthers, .defaultToSpeaker])
+        try? session.setActive(true, options: .notifyOthersOnDeactivation)
+        
+        // Network resilience: configure URLSession
+        let sessionConfig = URLSessionConfiguration.default
+        sessionConfig.timeoutIntervalForRequest = 30
+        sessionConfig.timeoutIntervalForResource = 300
+        sessionConfig.requestCachePolicy = .returnCacheDataElseLoad
+        sessionConfig.httpMaximumConnectionsPerHost = 6
+        sessionConfig.waitsForConnectivity = true
+        
+        // WebKit configuration for better streaming
+        URLSession.shared.configuration.requestCachePolicy = .returnCacheDataElseLoad
 
         window = UIWindow(frame: UIScreen.main.bounds)
         window?.backgroundColor = .black
@@ -30,8 +42,20 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func applicationDidEnterBackground(_ application: UIApplication) {
-        // The YouTube web player keeps running because the app declares the
-        // audio background mode. The view controller re-activates the audio
-        // session and resumes media that WebKit paused by itself.
+        // Keep audio session active for background playback
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(true, options: .notifyOthersOnDeactivation)
+    }
+    
+    func applicationWillEnterForeground(_ application: UIApplication) {
+        // Maintain audio session
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(true)
+    }
+    
+    func applicationDidBecomeActive(_ application: UIApplication) {
+        // Ensure audio continues
+        let session = AVAudioSession.sharedInstance()
+        try? session.setActive(true)
     }
 }

@@ -53,6 +53,10 @@ final class YouTubePlayerViewController: UIViewController, WKScriptMessageHandle
             WKUserScript(source: audioKeepAliveScript,
                          injectionTime: .atDocumentEnd,
                          forMainFrameOnly: false))
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: networkResilienceScript,
+                         injectionTime: .atDocumentEnd,
+                         forMainFrameOnly: false))
 
         let web = WKWebView(frame: .zero, configuration: configuration)
         if ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 13 {
@@ -81,10 +85,15 @@ final class YouTubePlayerViewController: UIViewController, WKScriptMessageHandle
     private var routeChangeObserver: NSObjectProtocol?
     private var activationObserver: NSObjectProtocol?
     private var backgroundObserver: NSObjectProtocol?
+    private var memoryWarningObserver: NSObjectProtocol?
 
     private var hasLoaded = false
     private var isAudioInterrupted = false
     private var isFetchingNativeTracks = false
+    private var isBuffering = false
+    private var networkMonitorTimer: Timer?
+    private var lastPlayTime: TimeInterval = 0
+    private var stuckCounter = 0
 
     private lazy var messageProxy = WeakScriptMessageHandler(self)
     private let playbackMessageHandler = "ytLitePlayback"
@@ -179,6 +188,51 @@ final class YouTubePlayerViewController: UIViewController, WKScriptMessageHandle
       if (!window.__ytLiteAudioTimer) {
         window.__ytLiteAudioTimer = setInterval(forceAudio, 2000);
       }
+    })();
+    """
+    
+    /// Network resilience: detect stalls and auto-recover
+    private let networkResilienceScript = """
+    (function(){
+      if (window.__ytLiteNetworkMonitor) { return; }
+      window.__ytLiteNetworkMonitor = true;
+      window.__ytLiteStallCount = 0;
+      window.__ytLiteLastTime = 0;
+      
+      setInterval(function(){
+        try {
+          var v = document.querySelector('video');
+          if (!v || v.paused || document.hidden) { return; }
+          
+          var currentTime = v.currentTime;
+          var networkState = v.networkState;
+          var readyState = v.readyState;
+          
+          // networkState: 0=NETWORK_EMPTY, 1=NETWORK_IDLE, 2=NETWORK_LOADING, 3=NETWORK_NO_SOURCE
+          // readyState: 0=HAVE_NOTHING, 1=HAVE_METADATA, 2=HAVE_CURRENT_DATA, 3=HAVE_FUTURE_DATA, 4=HAVE_ENOUGH_DATA
+          
+          if (networkState === 2 && readyState < 3) {
+            // Loading but not enough data - buffering
+            window.__ytLiteStallCount++;
+          } else if (currentTime === window.__ytLiteLastTime && !v.paused && readyState < 3) {
+            // Time not progressing and not enough data - stalled
+            window.__ytLiteStallCount++;
+          } else {
+            window.__ytLiteStallCount = Math.max(0, window.__ytLiteStallCount - 1);
+          }
+          
+          window.__ytLiteLastTime = currentTime;
+          
+          // Auto-recover from stalls
+          if (window.__ytLiteStallCount > 8) {
+            try {
+              var time = v.currentTime;
+              v.currentTime = time > 2 ? time - 1 : time;
+              window.__ytLiteStallCount = 0;
+            } catch (e) {}
+          }
+        } catch (e) {}
+      }, 1000);
     })();
     """
 
