@@ -1,198 +1,124 @@
-# YouTube Lite for iPad
+# YouTube Lite (iPad)
 
-Hafif, hızlı ve verimli bir YouTube oynatıcısı uygulaması. iPad için optimize edilmiş minimal tasarım.
+iPad için hazırlanmış hafif bir YouTube oynatıcısı. Video, YouTube'un kendi mobil web oynatıcısıyla `WKWebView` içinde oynar; ağır bir video motoru (VLC/FFmpeg) uygulamaya gömülmez. Yalnızca çoklu ses parçası seçimi gerektiğinde iki akışlı yerel AVPlayer devreye girer.
 
-## 🎯 Özellikler
+- Yayıncı: **Hamza Özcan**
+- Paket kimliği: `com.hamzaozcan.youtubelite`
+- Sürüm: `1.0 (1)`
+- Minimum iOS: **12.0**
+- Cihaz: **yalnızca iPad** (`TARGETED_DEVICE_FAMILY = 2`)
 
-### ✨ Temel Özellikler
-- **WebKit Tabanlı Oynatıcı**: WKWebView kullanarak YouTube'un mobil web player'ını kullanır
-- **Hafif ve Hızlı**: Minimum kaynak tüketimi, maksimum performans
-- **iPad için Optimize**: Tüm iPad modellerinde mükemmel çalışır
-- **Çoklu Ses Parçası Desteği**: YouTube'un dublajlı ses parçalarını seçebilme
-- **Arka Plan Oynatma**: Uygulama arka plandayken müzik çalmaya devam eder
-- **Picture in Picture (PiP)**: Video izlerken diğer uygulamaları kullanabilme
-- **AirPlay Desteği**: Apple TV'ye veya diğer cihazlara aktarım
+## Özellikler
 
-### 🎬 Oynatıcı Özellikleri
-- Geri/İleri navigasyon
-- Ana sayfa butonu
-- Ses parçası seçici
-- Paylaşım özelliği
-- Yenileme butonu
-- İlerleme çubuğu
+- YouTube mobil sitesi (`https://m.youtube.com/`) üzerinden normal oynatma.
+- Geri / ileri / ana sayfa / yenileme / paylaşma.
+- Son ziyaret edilen YouTube sayfasını hatırlama (yalnızca YouTube adresleri).
+- Arka planda ses devamı (`UIBackgroundModes = audio`).
+- PiP ve AirPlay için WebKit izinleri.
+- Telefon görüşmesi, intercom, Siri ve kulaklık çıkarılmasında otomatik duraklatma.
+- **Ses** menüsü:
+  - YouTube web oynatıcısı birden fazla parça sunuyorsa parça doğrudan web oynatıcısında değişir.
+  - Web oynatıcı tek parça gösteriyorsa (özellikle iOS 12) dublajlı ses akışları yerel çözümleyiciyle bulunur ve iki akışlı yerel oynatıcıda açılır.
+- Hata ekranı ve yeniden deneme.
+- Koyu tema, Türkçe arayüz.
 
-### 🔊 Ses Yönetimi
-- Çoklu ses parçası desteği (dublajlı diller)
-- Sessiz/sesli geçiş
-- Otomatik ses devam ettirme
-- Arka plan ses oynatma
+## Proje yapısı
 
-## 📋 Gereksinimler
-
-- iOS 12.0 veya üzeri
-- iPad (tüm modeller)
-- Xcode 14.0 veya üzeri (geliştirme için)
-
-## 🚀 Kurulum
-
-### Xcode ile Derleme
-
-1. **Proje Dosyalarını Hazırlayın**
-   ```bash
-   cd YouTubeLite
-   ```
-
-2. **Xcode Projesi Oluşturun**
-   - Xcode'u açın
-   - File → New → Project
-   - iOS → App seçin
-   - Proje adı: `YouTubeLite`
-   - Interface: Storyboard
-   - Language: Swift
-   - Mevcut dosyaları projeye ekleyin
-
-3. **Gerekli Ayarları Yapın**
-   - **Signing & Capabilities** sekmesinde:
-     - Team seçin
-     - Bundle Identifier: `com.yourdomain.YouTubeLite`
-     - Background Modes → Audio'yu aktif edin
-
-4. **Derleyin ve Çalıştırın**
-   - iPad simulatör veya gerçek cihaz seçin
-   - ⌘+R tuşlarına basın
-
-### Manuel Kurulum (IPA)
-
-1. Xcode'da Archive oluşturun
-2. Export → Ad Hoc veya Enterprise
-3. IPA dosyasını iPad'e yükleyin
-
-## 📱 Kullanım
-
-### Temel Navigasyon
-- **Ana Ekran**: YouTube mobil sitesi otomatik açılır
-- **Geri/İleri Butonları**: Sayfa geçişi yapın
-- **Home Butonu**: youtube.com ana sayfasına dönün
-
-### Ses Parçası Değiştirme
-1. Video oynatın
-2. "Audio" butonuna tıklayın
-3. İstediğiniz dili seçin
-4. Video otomatik olarak seçilen dilde devam eder
-
-### Arka Plan Oynatma
-1. Videoyu başlatın
-2. Home butonuna basın veya başka uygulamaya geçin
-3. Ses otomatik olarak çalmaya devam eder
-4. Kontrol merkezi üzerinden duraklatma/oynatma yapabilirsiniz
-
-### Picture in Picture (PiP)
-1. Video tam ekran modunda başlatın
-2. Home butonuna basın
-3. Video küçük pencerede çalmaya devam eder
-
-## 🏗️ Proje Yapısı
-
-```
+```text
 YouTubeLite/
-├── AppDelegate.swift              # Uygulama başlatma ve lifecycle
-├── YouTubePlayerViewController.swift  # Ana oynatıcı controller
-├── Info.plist                     # Uygulama konfigürasyonu
-└── README.md                      # Bu dosya
+├── AppDelegate.swift                      # Giriş, pencere, ses kategorisi
+├── YouTubePlayerViewController.swift      # WKWebView, ses menüsü, hata ekranı
+├── LaunchScreen.storyboard                # Açılış ekranı
+├── Info.plist                             # iOS 12 + iPad yapılandırması
+├── Assets.xcassets/AppIcon.appiconset     # iPad simge seti
+└── README.md
+
+Paylaşılan kaynaklar (IPTVLite/):
+├── Theme.swift                            # Renkler, yazı tipleri, ortak uzantılar
+├── YouTubeStreamService.swift             # Innertube ses/video akış çözümleyici
+└── YouTubeNativePlayerViewController.swift# Çoklu ses için iki akışlı AVPlayer
 ```
 
-## 🔧 Teknik Detaylar
+`YouTubeLite` hedefi bu üç dosyayı IPTV Lite ile ortak kullanır; ayrı kopya tutulmaz. Böylece YouTube tarafındaki düzeltmeler iki uygulamada aynı kalır.
 
-### Kullanılan Teknolojiler
-- **WKWebView**: YouTube web player entegrasyonu
-- **AVFoundation**: Ses oturumu yönetimi
-- **JavaScript Bridge**: WebView ile native kod iletişimi
-- **Background Audio**: Arka plan ses oynatma desteği
+## Derleme
 
-### Özellik Detayları
+Gereksinimler: macOS, Xcode 16.2 (önerilen), [XcodeGen](https://github.com/yonaskolb/XcodeGen) ve [CocoaPods](https://cocoapods.org/).
 
-#### WebView Konfigürasyonu
-```swift
-- allowsInlineMediaPlayback: true
-- allowsPictureInPictureMediaPlayback: true
-- allowsAirPlayForMediaPlayback: true
-- mediaTypesRequiringUserActionForPlayback: []
+```bash
+brew install xcodegen cocoapods
+cd /path/to/iptv-lite
+xcodegen generate --spec project.yml
+pod install
+open IPTVLite.xcworkspace
 ```
 
-#### Audio Session
-```swift
-AVAudioSession.sharedInstance()
-    .setCategory(.playback, mode: .default)
-    .setActive(true)
+Xcode'da:
+
+1. **YouTubeLite** scheme'ini seçin.
+2. **Signing & Capabilities** bölümünde Team'inizi seçin.
+3. Gerekirse `PRODUCT_BUNDLE_IDENTIFIER` değerini değiştirin.
+4. iPad'i seçip **Run** ile çalıştırın.
+
+komut satırından imzasız IPA:
+
+```bash
+xcodegen generate --spec project.yml
+pod install
+xcodebuild \
+  -workspace IPTVLite.xcworkspace \
+  -scheme YouTubeLite \
+  -configuration Release \
+  -sdk iphoneos \
+  -derivedDataPath build-youtube \
+  ARCHS=arm64 \
+  CODE_SIGNING_ALLOWED=NO \
+  CODE_SIGNING_REQUIRED=NO \
+  CODE_SIGN_IDENTITY="" \
+  build
 ```
 
-#### JavaScript Bridge
-- Playback event'lerini dinler
-- Kullanıcı pause/play durumlarını takip eder
-- Arka plan geçişlerinde otomatik devam ettirir
+GitHub Actions'ta **Build unsigned IPA** iş akışı çalıştırıldığında `YouTubeLite-unsigned-ipa` artifact'i üretilir. IPA'yı Sideloadly ile kurabilirsiniz.
 
-## 🎨 Özelleştirme
+## iOS 12 notları
 
-### Renk Teması
-Ana renk şeması `YouTubePlayerViewController.swift` içinde değiştirilebilir:
+- iOS 12 WebKit'te Media Source Extensions (MSE) varsayılan olarak kapalıdır. Hedefin derleme koşullarındaki `YOUTUBELITE_ENABLE_MSE`, web görünümü oluşturulmadan önce WebKit'in MSE tercihini açar. Bu, YouTube'un uyarlanabilir akışları kullanmasını sağlar.
+- Bu tercih özel (private) bir WebKit API'sidir. Yalnızca Sideloadly/Ad Hoc dağıtım için açıktır. App Store'a gönderilecek bir derlemede `project.yml` içinden `YOUTUBELITE_ENABLE_MSE` koşulunu kaldırın; uygulama yine çalışır, ancak iOS 12'de web oynatıcı tek ses parçası gösterebilir.
+- iOS 12'de YouTube "tarayıcınız desteklenmiyor" derse Safari düğmesiyle sayfayı dışarıda açmayı deneyin. Bu, uygulama hatasından çok YouTube'un eski tarayıcı desteğiyle ilgilidir.
 
-```swift
-// Kırmızı YouTube rengi
-UIColor(red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0)
+## Çoklu ses nasıl çalışır?
 
-// Siyah arkaplan
-UIColor.black
+1. **Ses** düğmesine basılır.
+2. Web oynatıcıdaki `getAvailableAudioTracks()` okunur.
+3. Birden fazla parça varsa seçim YouTube'un kendi oynatıcısında, konum korunarak yapılır.
+4. Tek parça varsa ve sayfada bir video kimliği bulunuyorsa `YouTubeStreamService` Innertube üzerinden ayrı ses akışlarını çözer.
+5. Birden fazla dil bulunursa `YouTubeNativePlayerViewController` açılır; görüntü sessiz video akışından, seçilen dil ayrı ses akışından oynar ve iki saat senkron tutulur.
 
-// Koyu gri toolbar
-UIColor(white: 0.1, alpha: 1.0)
-```
+> Bu yol yalnızca kullanıcı **Ses** menüsünü açtığında çalışır. Normal oynatma her zaman YouTube'un web oynatıcısındadır.
 
-### Ana Sayfa URL'si
-```swift
-private let homeURL = URL(string: "https://m.youtube.com/")!
-```
+## Test kontrol listesi
 
-## 🐛 Bilinen Sorunlar
+- [ ] Uygulama açılışta YouTube ana sayfasını yükler.
+- [ ] Geri / ileri / ana sayfa / yenileme / paylaşma çalışır.
+- [ ] Video oynatılır, ses gelir; sessize alma açma çalışır.
+- [ ] **Ses** menüsü çok sesli bir videoda (ör. `APaVrMMzoN8`) dilleri listeler.
+- [ ] iOS 12'de dil seçimi yerel oynatıcıda konum korunarak açılır.
+- [ ] Home'a basınca ses arka planda devam eder; kullanıcı duraklattıysa kendiliğinden başlamaz.
+- [ ] Telefon görüşmesi / intercom sırasında oynatma durur; görüşme bitince kendiliğinden başlamaz.
+- [ ] PiP ve AirPlay cihazda denenir (WebKit/YouTube desteğine bağlıdır).
+- [ ] Ağ kesildiğinde hata ekranı ve **Yeniden dene** görünür.
+- [ ] Son YouTube sayfası uygulama yeniden açıldığında geri gelir.
 
-1. **iOS 12'de Media Source Extensions**: 
-   - Bazı iOS 12 cihazlarda MSE desteği sınırlı
-   - Çoklu ses parçası özelliği etkilenebilir
+## Bilinen sınırlar
 
-2. **WebView Memory**:
-   - Uzun süre kullanımda memory kullanımı artabilir
-   - Uygulama restart ile düzelir
+- YouTube'un web arayüzü ve Innertube yanıtları Google tarafından değiştirilebilir; akış çözümleme bu değişikliklerden etkilenebilir.
+- PiP/AirPlay, YouTube'un web oynatıcısının sunduğu kadarıyla çalışır; uygulama ayrı bir `AVPictureInPictureController` sunmaz.
+- Reklamlar YouTube web oynatıcısı tarafından gösterilir; uygulama reklam engellemez.
+- Uygulama içerik indirmez, kayıt tutmaz ve YouTube hesabı istemez.
+- App Store dağıtımı için özel MSE tercihi kaldırılmalı ve YouTube kullanım koşulları ayrıca değerlendirilmelidir.
 
-## 🔒 Gizlilik
+## Yasal not
 
-- Kullanıcı verisi toplamaz
-- YouTube cookies'leri kullanır (standart web tarayıcı davranışı)
-- İnternet bağlantısı gereklidir
+YouTube Lite bağımsız bir istemcidir; Google/YouTube ile bağlantılı değildir. Yalnızca YouTube'un kendi web oynatıcısını gösterir. Kullanım, YouTube Hizmet Şartları'na tabidir.
 
-## 📄 Lisans
-
-Bu proje açık kaynak kodludur ve MIT lisansı altında dağıtılmaktadır.
-
-## 👨‍💻 Geliştirici
-
-IPTV Lite projesinden türetilmiştir.
-
-## 🤝 Katkıda Bulunma
-
-1. Fork edin
-2. Feature branch oluşturun (`git checkout -b feature/AmazingFeature`)
-3. Commit edin (`git commit -m 'Add some AmazingFeature'`)
-4. Push edin (`git push origin feature/AmazingFeature`)
-5. Pull Request açın
-
-## 📞 İletişim
-
-Sorularınız için issue açabilirsiniz.
-
-## 🙏 Teşekkürler
-
-- IPTV Lite projesine temel kod yapısı için teşekkürler
-- YouTube web API kullanımı için Google'a teşekkürler
-
----
-
-**Not**: Bu uygulama bağımsız bir YouTube client'tır ve Google/YouTube ile bağlantılı değildir.
+© 2026 Hamza Özcan

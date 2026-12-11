@@ -70,6 +70,34 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
         SWIFT_ACTIVE_COMPILATION_CONDITIONS: "MODERN $(inherited)"
 
+  # Standalone, iPad-only YouTube player. It shares the YouTube resolver and
+  # native two-stream fallback with IPTV Lite, but links no VLC framework and
+  # has its own bundle identifier. YOUTUBELITE_ENABLE_MSE turns on the old
+  # WebKit MSE preference for iOS 12–14; remove it for an App Store build.
+  YouTubeLite:
+    type: application
+    platform: iOS
+    deploymentTarget: "12.0"
+    sources:
+      - path: YouTubeLite
+        excludes:
+          - Info.plist
+          - README.md
+      - path: IPTVLite/Theme.swift
+      - path: IPTVLite/YouTubeStreamService.swift
+      - path: IPTVLite/YouTubeNativePlayerViewController.swift
+    settings:
+      base:
+        PRODUCT_NAME: YouTubeLite
+        PRODUCT_BUNDLE_IDENTIFIER: com.hamzaozcan.youtubelite
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_FILE: YouTubeLite/Info.plist
+        IPHONEOS_DEPLOYMENT_TARGET: "12.0"
+        TARGETED_DEVICE_FAMILY: "2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "YOUTUBELITE_ENABLE_MSE $(inherited)"
+
 schemes:
   IPTVLite:
     build:
@@ -87,6 +115,18 @@ schemes:
     build:
       targets:
         IPTVLiteModern: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
+  YouTubeLite:
+    build:
+      targets:
+        YouTubeLite: all
     run:
       config: Debug
     profile:

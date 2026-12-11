@@ -6,6 +6,7 @@ on:
     paths:
       - 'IPTVLite/**'
       - 'IPTVLiteModern/**'
+      - 'YouTubeLite/**'
       - 'project.yml'
       - 'Podfile'
       - 'Podfile.lock'
@@ -15,6 +16,7 @@ on:
     paths:
       - 'IPTVLite/**'
       - 'IPTVLiteModern/**'
+      - 'YouTubeLite/**'
       - 'project.yml'
       - 'Podfile'
       - 'Podfile.lock'
@@ -187,5 +189,45 @@ jobs:
         with:
           name: IPTVLiteModern-unsigned-ipa
           path: IPTVLiteModern-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Build unsigned YouTube Lite app (iPad / iOS 12 target)
+        run: |
+          xcodebuild \
+            -workspace IPTVLite.xcworkspace \
+            -scheme YouTubeLite \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build-youtube \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+
+      - name: Package YouTube Lite IPA
+        run: |
+          APP_PATH="build-youtube/Build/Products/Release-iphoneos/YouTubeLite.app"
+          test -d "$APP_PATH"
+          test -d "$APP_PATH/LaunchScreen.storyboardc"
+          rm -rf Payload YouTubeLite-unsigned.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          ditto -c -k --sequesterRsrc --keepParent Payload YouTubeLite-unsigned.ipa
+          ls -lh YouTubeLite-unsigned.ipa
+          test -f "Payload/YouTubeLite.app/Info.plist"
+          unzip -l YouTubeLite-unsigned.ipa | head -12
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist"
+          /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP_PATH/Info.plist"
+
+      - name: Upload YouTube Lite IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: YouTubeLite-unsigned-ipa
+          path: YouTubeLite-unsigned.ipa
           if-no-files-found: error
           retention-days: 30

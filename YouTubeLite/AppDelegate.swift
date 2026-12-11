@@ -7,49 +7,31 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
-        
-        // Audio session configuration for background playback
-        do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [])
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            print("Audio session error: \(error)")
-        }
-        
-        // Window setup
+        // Set the category once. The player activates the session when the
+        // first video starts, so launching the app does not stop music that
+        // the user is already listening to in another app.
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .moviePlayback, options: [])
+
         window = UIWindow(frame: UIScreen.main.bounds)
         window?.backgroundColor = .black
-        
+
         let mainVC = YouTubePlayerViewController()
         let navController = UINavigationController(rootViewController: mainVC)
         navController.navigationBar.barStyle = .black
         navController.navigationBar.isTranslucent = false
-        navController.navigationBar.barTintColor = UIColor(white: 0.1, alpha: 1.0)
-        navController.navigationBar.tintColor = UIColor(red: 1.0, green: 0.0, blue: 0.0, alpha: 1.0)
-        
+        navController.navigationBar.barTintColor = UIColor(white: 0.07, alpha: 1.0)
+        navController.navigationBar.tintColor = UIColor(red: 1.0, green: 0.22, blue: 0.22, alpha: 1.0)
+        navController.navigationBar.titleTextAttributes = [.foregroundColor: UIColor.white]
+
         window?.rootViewController = navController
         window?.makeKeyAndVisible()
-        
         return true
     }
 
-    func applicationWillResignActive(_ application: UIApplication) {
-        // Pause if needed
-    }
-
     func applicationDidEnterBackground(_ application: UIApplication) {
-        // Keep audio playing
-    }
-
-    func applicationWillEnterForeground(_ application: UIApplication) {
-        // Resume if needed
-    }
-
-    func applicationDidBecomeActive(_ application: UIApplication) {
-        do {
-            try AVAudioSession.sharedInstance().setActive(true)
-        } catch {
-            print("Audio session reactivation error: \(error)")
-        }
+        // The YouTube web player keeps running because the app declares the
+        // audio background mode. The view controller re-activates the audio
+        // session and resumes media that WebKit paused by itself.
     }
 }

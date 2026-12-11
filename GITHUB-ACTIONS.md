@@ -4,7 +4,7 @@ Bu depoda iki iş akışı vardır:
 
 | İş akışı | Runner | Çıktı |
 | --- | --- | --- |
-| `Build unsigned IPA` | `macos-15` (Xcode 16.2) | `IPTVLite-unsigned.ipa`, `IPTVLiteModern-unsigned.ipa` |
+| `Build unsigned IPA` | `macos-15` (Xcode 16.2) | `IPTVLite-unsigned.ipa`, `IPTVLiteModern-unsigned.ipa`, `YouTubeLite-unsigned.ipa` |
 | `Build Android APK` | `ubuntu-latest` (JDK 17, SDK 34) | `IPTVLite-1.0.4-android.apk` |
 
 Her iki iş akışı da **imzasız** çıktı üretir. IPA'lar Sideloadly/AltStore gibi
@@ -71,6 +71,7 @@ gh run watch <run-id>
 # Artifact indir
 gh run download <run-id> -n IPTVLite-unsigned-ipa
 gh run download <run-id> -n IPTVLiteModern-unsigned-ipa
+gh run download <run-id> -n YouTubeLite-unsigned-ipa
 ```
 
 ## İş akışı notları
