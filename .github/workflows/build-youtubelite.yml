@@ -36,7 +36,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-13
     timeout-minutes: 45
     env:
       XCODE_VERSION: ${{ github.event.inputs.xcode || '16.2' }}
