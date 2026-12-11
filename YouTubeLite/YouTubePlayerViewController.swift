@@ -57,6 +57,10 @@ final class YouTubePlayerViewController: UIViewController, WKScriptMessageHandle
             WKUserScript(source: networkResilienceScript,
                          injectionTime: .atDocumentEnd,
                          forMainFrameOnly: false))
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: networkResilienceScript,
+                         injectionTime: .atDocumentEnd,
+                         forMainFrameOnly: false))
 
         let web = WKWebView(frame: .zero, configuration: configuration)
         if ProcessInfo.processInfo.operatingSystemVersion.majorVersion < 13 {
@@ -166,9 +170,6 @@ final class YouTubePlayerViewController: UIViewController, WKScriptMessageHandle
     })();
     """
 
-    /// YouTube occasionally starts muted or drops the volume after an ad or a
-    /// route change. This timer unmutes the visible player unless the user
-    /// deliberately muted it through the audio menu.
     private let audioKeepAliveScript = """
     (function(){
       function forceAudio(){
@@ -186,8 +187,46 @@ final class YouTubePlayerViewController: UIViewController, WKScriptMessageHandle
       }
       forceAudio();
       if (!window.__ytLiteAudioTimer) {
-        window.__ytLiteAudioTimer = setInterval(forceAudio, 2000);
+        window.__ytLiteAudioTimer = setInterval(forceAudio, 1500);
       }
+    })();
+    """
+
+    private let networkResilienceScript = """
+    (function(){
+      if (window.__ytLiteNetworkMonitor) { return; }
+      window.__ytLiteNetworkMonitor = true;
+      window.__ytLiteStallCount = 0;
+      window.__ytLiteLastTime = 0;
+
+      setInterval(function(){
+        try {
+          var v = document.querySelector('video');
+          if (!v || v.paused || document.hidden) { return; }
+
+          var currentTime = v.currentTime;
+          var networkState = v.networkState;
+          var readyState = v.readyState;
+
+          if (networkState === 2 && readyState < 3) {
+            window.__ytLiteStallCount++;
+          } else if (currentTime === window.__ytLiteLastTime && !v.paused && readyState < 3) {
+            window.__ytLiteStallCount++;
+          } else {
+            window.__ytLiteStallCount = Math.max(0, window.__ytLiteStallCount - 1);
+          }
+
+          window.__ytLiteLastTime = currentTime;
+
+          if (window.__ytLiteStallCount > 10) {
+            try {
+              var time = v.currentTime;
+              v.currentTime = time > 2 ? time - 1 : time;
+              window.__ytLiteStallCount = 0;
+            } catch (e) {}
+          }
+        } catch (e) {}
+      }, 800);
     })();
     """
     
