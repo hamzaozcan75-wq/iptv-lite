@@ -35,7 +35,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tabs: List<TextView>
     private val accountsFragment = AccountsFragment()
     private val libraryFragment = LibraryFragment()
-    private val youtubeFragment = YouTubeFragment()
     private var currentTab = -1
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -45,12 +44,6 @@ class MainActivity : AppCompatActivity() {
         showTab(savedInstanceState?.getInt("mainTab", 0) ?: 0)
         onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                val youtube = supportFragmentManager.findFragmentByTag(TAG_YOUTUBE)
-                    as? YouTubeFragment
-                if (currentTab == 2 && youtube?.canGoBack() == true) {
-                    youtube.goBack()
-                    return
-                }
                 if (currentTab != 0) {
                     showTab(0)
                     return
@@ -85,8 +78,7 @@ class MainActivity : AppCompatActivity() {
         }
         tabs = listOf(
             makeTab("Hesaplar", 0),
-            makeTab("Kitaplık", 1),
-            makeTab("YouTube", 2)
+            makeTab("Kitaplık", 1)
         )
         tabs.forEach { tabBar.addView(it, LinearLayout.LayoutParams(0, Ui.dp(this, 50f), 1f)) }
         root.addView(tabBar, LinearLayout.LayoutParams(
@@ -104,15 +96,11 @@ class MainActivity : AppCompatActivity() {
         if (currentTab == index) return
         val target = fragmentFor(index)
         val transaction = supportFragmentManager.beginTransaction()
-        // The YouTube WebView is never hidden: its audio has to keep playing
-        // while the user browses other tabs. Other tabs are shown on top of it
-        // and get focus with bringToFront().
         listOfNotNull(
             supportFragmentManager.findFragmentByTag(TAG_ACCOUNTS),
-            supportFragmentManager.findFragmentByTag(TAG_LIBRARY),
-            supportFragmentManager.findFragmentByTag(TAG_YOUTUBE)
+            supportFragmentManager.findFragmentByTag(TAG_LIBRARY)
         ).forEach { fragment ->
-            if (fragment !== target && fragment.tag != TAG_YOUTUBE && fragment.isAdded) {
+            if (fragment !== target && fragment.isAdded) {
                 transaction.hide(fragment)
             }
         }
@@ -131,20 +119,17 @@ class MainActivity : AppCompatActivity() {
 
     private fun tagFor(index: Int): String = when (index) {
         0 -> TAG_ACCOUNTS
-        1 -> TAG_LIBRARY
-        else -> TAG_YOUTUBE
+        else -> TAG_LIBRARY
     }
 
     private fun fragmentFor(index: Int): Fragment = when (index) {
         0 -> supportFragmentManager.findFragmentByTag(TAG_ACCOUNTS) ?: accountsFragment
-        1 -> supportFragmentManager.findFragmentByTag(TAG_LIBRARY) ?: libraryFragment
-        else -> supportFragmentManager.findFragmentByTag(TAG_YOUTUBE) ?: youtubeFragment
+        else -> supportFragmentManager.findFragmentByTag(TAG_LIBRARY) ?: libraryFragment
     }
 
     companion object {
         private const val TAG_ACCOUNTS = "tabAccounts"
         private const val TAG_LIBRARY = "tabLibrary"
-        private const val TAG_YOUTUBE = "tabYoutube"
     }
 }
 
@@ -442,7 +427,11 @@ data class LibraryRow(
 class LibraryFragment : Fragment() {
     private lateinit var recycler: RecyclerView
     private lateinit var emptyView: TextView
+    private lateinit var searchEditText: EditText
+    private lateinit var clearSearchButton: TextView
     private val adapter = LibraryAdapter({ open(it) }, { remove(it) })
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var searchRunnable: Runnable? = null
 
     override fun onCreateView(inflater: android.view.LayoutInflater,
                               container: ViewGroup?,
@@ -458,6 +447,53 @@ class LibraryFragment : Fragment() {
         root.addView(Ui.text(context, "Favoriler ve yarım kalan yayınlar", 12f, Ui.textSecondary).apply {
             setPadding(0, Ui.dp(context, 8f), 0, Ui.dp(context, 12f))
         })
+        
+        // Search bar
+        val searchBar = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, Ui.dp(context, 8f), 0, Ui.dp(context, 12f))
+        }
+        
+        searchEditText = EditText(context).apply {
+            hint = "Kitaplıkta ara..."
+            setHintTextColor(Ui.textFaint)
+            setTextColor(Ui.text)
+            textSize = 14f
+            setSingleLine(true)
+            setPadding(Ui.dp(context, 12f), Ui.dp(context, 10f),
+                Ui.dp(context, 12f), Ui.dp(context, 10f))
+            background = Ui.stroked(context, Ui.field, Ui.border, 9f)
+            addTextChangedListener(object : android.text.TextWatcher {
+                override fun afterTextChanged(s: android.text.Editable?) {
+                    val hasText = !s.isNullOrEmpty()
+                    clearSearchButton.visibility = if (hasText) View.VISIBLE else View.GONE
+                    searchRunnable?.let { handler.removeCallbacks(it) }
+                    val task = Runnable { refresh() }
+                    searchRunnable = task
+                    handler.postDelayed(task, 180L)
+                }
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            })
+        }
+        
+        clearSearchButton = Ui.button(context, "Temizle", small = true).apply {
+            visibility = View.GONE
+            setOnClickListener {
+                searchEditText.setText("")
+                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                imm?.hideSoftInputFromWindow(searchEditText.windowToken, 0)
+            }
+        }
+        
+        searchBar.addView(searchEditText, LinearLayout.LayoutParams(
+            0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        searchBar.addView(clearSearchButton, LinearLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
+            marginStart = Ui.dp(context, 8f)
+        })
+        root.addView(searchBar)
+        
         emptyView = Ui.text(context, "Henüz favori veya devam eden yayın yok.", 15f, Ui.textFaint).apply {
             gravity = android.view.Gravity.CENTER
             setPadding(0, Ui.dp(context, 40f), 0, 0)
@@ -480,6 +516,10 @@ class LibraryFragment : Fragment() {
 
     fun refresh() {
         if (!isAdded) return
+        val query = if (this::searchEditText.isInitialized) {
+            searchEditText.text.toString().trim().lowercase(java.util.Locale("tr", "TR"))
+        } else ""
+        
         val rows = mutableListOf<LibraryRow>()
         App.store.resume.sortedByDescending { it.updatedAt }.forEach { entry ->
             val minutes = (entry.position / 60_000).toInt()
@@ -507,8 +547,19 @@ class LibraryFragment : Fragment() {
                 isFavorite = true
             ))
         }
-        adapter.submit(rows)
-        emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
+        
+        val filtered = if (query.isEmpty()) {
+            rows
+        } else {
+            val tr = java.util.Locale("tr", "TR")
+            rows.filter { row ->
+                row.title.lowercase(tr).contains(query) ||
+                row.subtitle.lowercase(tr).contains(query)
+            }
+        }
+        
+        adapter.submit(filtered)
+        emptyView.visibility = if (filtered.isEmpty()) View.VISIBLE else View.GONE
     }
 
     private fun open(row: LibraryRow) {
