@@ -158,7 +158,10 @@ class CatalogActivity : AppCompatActivity() {
                 val hasText = !s.isNullOrEmpty()
                 clearSearchButton.visibility = if (hasText) View.VISIBLE else View.GONE
                 searchRunnable?.let { handler.removeCallbacks(it) }
-                val task = Runnable { showCurrent() }
+                val task = Runnable { 
+                    buildCategoryChips()
+                    showCurrent() 
+                }
                 searchRunnable = task
                 handler.postDelayed(task, 180L)
             }
@@ -306,7 +309,19 @@ class CatalogActivity : AppCompatActivity() {
         addChip("▶ Devam Et", FilterMode.ContinueWatching, filterMode == FilterMode.ContinueWatching)
 
         val categories = categoriesByKind[currentKind].orEmpty()
-        categories.forEach { category ->
+        val query = searchEditText.text.toString().trim().lowercase(Locale("tr", "TR"))
+        
+        // Kategori arama: Eğer arama varsa, kategorileri de filtrele
+        val filteredCategories = if (query.isEmpty()) {
+            categories
+        } else {
+            val tr = Locale("tr", "TR")
+            categories.filter { category ->
+                category.name.lowercase(tr).contains(query)
+            }
+        }
+        
+        filteredCategories.forEach { category ->
             val selected = filterMode is FilterMode.CategoryFilter &&
                 (filterMode as FilterMode.CategoryFilter).id == category.id
             addChip(category.name, FilterMode.CategoryFilter(category.id), selected)
