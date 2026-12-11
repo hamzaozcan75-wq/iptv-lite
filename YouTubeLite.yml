@@ -1,0 +1,68 @@
+name: YouTubeLite
+options:
+  bundleIdPrefix: com.hamzaozcan
+  createIntermediateGroups: true
+  deploymentTarget:
+    iOS: "12.0"
+  groupSortPosition: top
+  developmentLanguage: tr
+  projectFormat: xcode16_0
+  xcodeVersion: "16.2"
+
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "12.0"
+    TARGETED_DEVICE_FAMILY: "2"
+    PRODUCT_BUNDLE_IDENTIFIER: com.hamzaozcan.youtubelite
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    INFOPLIST_FILE: YouTubeLite/Info.plist
+    GENERATE_INFOPLIST_FILE: NO
+    ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""
+    SUPPORTS_MACCATALYST: NO
+    SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD: NO
+    SWIFT_OPTIMIZATION_LEVEL: "-O"
+    CLANG_ENABLE_MODULES: YES
+    ENABLE_USER_SCRIPT_SANDBOXING: NO
+    LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+    OTHER_LDFLAGS: "$(inherited) -ObjC"
+
+targets:
+  YouTubeLite:
+    type: application
+    platform: iOS
+    deploymentTarget: "12.0"
+    sources:
+      - path: YouTubeLite
+        excludes:
+          - Info.plist
+          - README.md
+      - path: IPTVLite/Theme.swift
+      - path: IPTVLite/YouTubeStreamService.swift
+      - path: IPTVLite/YouTubeNativePlayerViewController.swift
+    settings:
+      base:
+        PRODUCT_NAME: YouTubeLite
+        PRODUCT_BUNDLE_IDENTIFIER: com.hamzaozcan.youtubelite
+        INFOPLIST_FILE: YouTubeLite/Info.plist
+        IPHONEOS_DEPLOYMENT_TARGET: "12.0"
+        TARGETED_DEVICE_FAMILY: "2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "YOUTUBELITE_ENABLE_MSE $(inherited)"
+
+schemes:
+  YouTubeLite:
+    build:
+      targets:
+        YouTubeLite: all
+    run:
+      config: Debug
+    profile:
+      config: Release
+    analyze:
+      config: Debug
+    archive:
+      config: Release
